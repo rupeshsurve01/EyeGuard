@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
-import Reminders from "./pages/Reminders"
+import Reminders from "./pages/Reminders";
+import Settings from "./pages/Settings";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
@@ -41,13 +42,9 @@ function App() {
                   : "text-slate-400 hover:bg-slate-800 hover:text-white"
               }`}
             >
-              <span className="w-6 text-center text-lg">
-                {item.icon}
-              </span>
+              <span className="w-6 text-center text-lg">{item.icon}</span>
 
-              <span className="font-medium">
-                {item.name}
-              </span>
+              <span className="font-medium">{item.name}</span>
             </button>
           ))}
         </nav>
@@ -58,9 +55,7 @@ function App() {
             <div className="mb-2 flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-green-500" />
 
-              <span className="text-sm font-medium">
-                EyeGuard Active
-              </span>
+              <span className="text-sm font-medium">EyeGuard Active</span>
             </div>
 
             <p className="text-xs text-slate-400">
@@ -75,16 +70,17 @@ function App() {
         {/* Header */}
         <header className="flex h-20 items-center justify-between border-b border-slate-800 bg-slate-950 px-8">
           <div>
-            <h2 className="text-xl font-semibold">
-              {activePage}
-            </h2>
+            <h2 className="text-xl font-semibold">{activePage}</h2>
 
             <p className="text-sm text-slate-400">
               Take care of your eyes while you work.
             </p>
           </div>
 
-          <button className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300 transition hover:bg-slate-800">
+          <button
+            onClick={() => setActivePage("Settings")}
+            className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300 transition hover:bg-slate-800"
+          >
             ⚙ Settings
           </button>
         </header>
@@ -93,21 +89,24 @@ function App() {
         <section className="p-8">
           {activePage === "Dashboard" && <Dashboard />}
 
-         {activePage === "Statistics" && <Statistics />}
+          {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders />}
-{activePage !== "Dashboard" && activePage !== "Statistics" && (
-  <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
-    <div className="text-center">
-      <h2 className="text-2xl font-bold">
-        {activePage}
-      </h2>
+          {activePage === "Settings" && <Settings />}
 
-      <p className="mt-2 text-slate-400">
-        This section will be built next.
-      </p>
-    </div>
-  </div>
-)}
+          {activePage !== "Dashboard" &&
+            activePage !== "Statistics" &&
+            activePage !== "Reminders" &&
+            activePage !== "Settings" && (
+              <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
+                <div className="text-center">
+                  <h2 className="text-2xl font-bold">{activePage}</h2>
+
+                  <p className="mt-2 text-slate-400">
+                    This section will be built next.
+                  </p>
+                </div>
+              </div>
+            )}
         </section>
       </main>
     </div>
