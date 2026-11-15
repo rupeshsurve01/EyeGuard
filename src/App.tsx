@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
+import Reminders from "./pages/Reminders"
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
@@ -93,7 +94,7 @@ function App() {
           {activePage === "Dashboard" && <Dashboard />}
 
          {activePage === "Statistics" && <Statistics />}
-
+          {activePage === "Reminders" && <Reminders />}
 {activePage !== "Dashboard" && activePage !== "Statistics" && (
   <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
     <div className="text-center">
