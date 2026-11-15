@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Dashboard from "./pages/Dashboard";
+import Statistics from "./pages/Statistics";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
@@ -91,19 +92,21 @@ function App() {
         <section className="p-8">
           {activePage === "Dashboard" && <Dashboard />}
 
-          {activePage !== "Dashboard" && (
-            <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
-              <div className="text-center">
-                <h2 className="text-2xl font-bold">
-                  {activePage}
-                </h2>
+         {activePage === "Statistics" && <Statistics />}
 
-                <p className="mt-2 text-slate-400">
-                  This section will be built next.
-                </p>
-              </div>
-            </div>
-          )}
+{activePage !== "Dashboard" && activePage !== "Statistics" && (
+  <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
+    <div className="text-center">
+      <h2 className="text-2xl font-bold">
+        {activePage}
+      </h2>
+
+      <p className="mt-2 text-slate-400">
+        This section will be built next.
+      </p>
+    </div>
+  </div>
+)}
         </section>
       </main>
     </div>
