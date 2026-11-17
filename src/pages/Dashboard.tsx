@@ -3,16 +3,30 @@ import WellnessCard from "../components/WellnessCard";
 import ActivityChart from "../components/ActivityChart";
 
 function Dashboard() {
-    const activityData = [
-  { time: "9 AM", value: 5 },
-  { time: "10 AM", value: 45 },
-  { time: "11 AM", value: 70 },
-  { time: "12 PM", value: 35 },
-  { time: "1 PM", value: 20 },
-  { time: "2 PM", value: 60 },
-  { time: "3 PM", value: 80 },
-  { time: "4 PM", value: 50 },
-];
+  const activityData = [
+    { time: "9 AM", value: 5 },
+    { time: "10 AM", value: 45 },
+    { time: "11 AM", value: 70 },
+    { time: "12 PM", value: 35 },
+    { time: "1 PM", value: 20 },
+    { time: "2 PM", value: 60 },
+    { time: "3 PM", value: 80 },
+    { time: "4 PM", value: 50 },
+  ];
+
+  const checkIdleTime = async () => {
+    if (!isTauri()) {
+      console.log(
+        "Idle detection is only available in the EyeGuard desktop app.",
+      );
+      return;
+    }
+
+    const idleSeconds = await invoke<number>("get_idle_time");
+
+    console.log(`Idle time: ${idleSeconds} seconds`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Welcome Section */}
@@ -26,6 +40,7 @@ function Dashboard() {
         <p className="mt-2 text-slate-400">
           Keep your eyes healthy and take regular breaks while working.
         </p>
+
       </div>
 
       {/* Statistics Cards */}
@@ -67,7 +82,7 @@ function Dashboard() {
 
       {/* Today's Activity */}
       <ActivityChart data={activityData} />
-    
+
       {/* Wellness Status */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <WellnessCard
