@@ -1,8 +1,18 @@
 import StatCard from "../components/StatCard";
 import WellnessCard from "../components/WellnessCard";
 import ActivityChart from "../components/ActivityChart";
+import { useEffect, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useActivityMonitor } from "../hooks/useActivityMonitor";
 
 function Dashboard() {
+const {
+  idleSeconds,
+  isActive,
+  activeSeconds,
+  sessionSeconds,
+} = useActivityMonitor();
+
   const activityData = [
     { time: "9 AM", value: 5 },
     { time: "10 AM", value: 45 },
@@ -27,6 +37,49 @@ function Dashboard() {
     console.log(`Idle time: ${idleSeconds} seconds`);
   };
 
+  const formatDuration = (seconds: number) => {
+  const totalSeconds = Math.floor(seconds);
+
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const remainingSeconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+
+  if (minutes > 0) {
+    return `${minutes}m ${remainingSeconds}s`;
+  }
+
+  return `${remainingSeconds}s`;
+};
+
+  useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+
+    const checkActivity = async () => {
+      try {
+        const idle = await invoke<number>("get_idle_time");
+
+        setIdleSeconds(idle);
+
+        // Consider the user idle after 60 seconds
+        setIsActive(idle < 60);
+      } catch (error) {
+        console.error("Failed to get idle time:", error);
+      }
+    };
+
+    checkActivity();
+
+    const interval = setInterval(checkActivity, 1000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <div className="space-y-6">
       {/* Welcome Section */}
@@ -40,7 +93,17 @@ function Dashboard() {
         <p className="mt-2 text-slate-400">
           Keep your eyes healthy and take regular breaks while working.
         </p>
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <div
+          className={`h-3 w-3 rounded-full ${
+            isActive ? "bg-green-400" : "bg-yellow-400"
+          }`}
+        />
 
+        <span className="text-sm text-slate-300">
+          {isActive ? "Active" : "Idle"} · Idle for {idleSeconds}s
+        </span>
       </div>
 
       {/* Statistics Cards */}
@@ -82,6 +145,13 @@ function Dashboard() {
 
       {/* Today's Activity */}
       <ActivityChart data={activityData} />
+      <div className="mt-2 text-sm text-slate-400">
+        Active time: {activeSeconds}s
+      </div>
+
+      <div className="mt-2 text-sm text-slate-400">
+  Continuous session: {formatDuration(sessionSeconds)}
+</div>
 
       {/* Wellness Status */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
