@@ -1,6 +1,7 @@
 import StatCard from "../components/StatCard";
 import WellnessCard from "../components/WellnessCard";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
+import { ACTIVITY_CONFIG } from "../config/activity";
 
 type DashboardProps = {
   activity: ReturnType<typeof useActivityMonitor>;
@@ -8,7 +9,6 @@ type DashboardProps = {
 
 function Dashboard({ activity }: DashboardProps) {
   const { idleSeconds, isActive, activeSeconds, sessionSeconds } = activity;
-
 
   const formatDuration = (seconds: number) => {
     const totalSeconds = Math.floor(seconds);
@@ -27,6 +27,11 @@ function Dashboard({ activity }: DashboardProps) {
 
     return `${remainingSeconds}s`;
   };
+
+  const secondsUntilBreak = Math.max(
+    0,
+    ACTIVITY_CONFIG.eyeBreakIntervalSeconds - sessionSeconds,
+  );
 
   return (
     <div className="space-y-6">
@@ -61,7 +66,8 @@ function Dashboard({ activity }: DashboardProps) {
           icon="🖥️"
           label="Active Time"
           value={formatDuration(activeSeconds)}
-          description="Active time while EyeGuard is open"          status="This session"
+          description="Active time while EyeGuard is open"
+          status="This session"
           statusClass="bg-blue-500/10 text-blue-400"
           hoverClass="hover:border-blue-500/40"
           iconClass="bg-blue-500/10"
@@ -81,9 +87,13 @@ function Dashboard({ activity }: DashboardProps) {
         <StatCard
           icon="⏱️"
           label="Next Break"
-          value="12 min"
-          description="Recommended break time"
-          status="Soon"
+          value={
+            secondsUntilBreak === 0
+              ? "Take a break"
+              : formatDuration(secondsUntilBreak)
+          }
+          status={secondsUntilBreak === 0 ? "Due now" : "Upcoming"}
+          description="Based on continuous active time"
           statusClass="bg-yellow-500/10 text-yellow-400"
           hoverClass="hover:border-yellow-500/40"
           iconClass="bg-yellow-500/10"
