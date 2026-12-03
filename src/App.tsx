@@ -3,9 +3,11 @@ import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
 import Settings from "./pages/Settings";
+import { useActivityMonitor } from "./hooks/useActivityMonitor";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+  const activity = useActivityMonitor();
 
   const menuItems = [
     { name: "Dashboard", icon: "▦" },
@@ -87,7 +89,7 @@ function App() {
 
         {/* Page Content */}
         <section className="p-8">
-          {activePage === "Dashboard" && <Dashboard />}
+          {activePage === "Dashboard" && <Dashboard activity={activity} />}
 
           {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders />}

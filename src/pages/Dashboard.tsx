@@ -1,84 +1,32 @@
 import StatCard from "../components/StatCard";
 import WellnessCard from "../components/WellnessCard";
-import ActivityChart from "../components/ActivityChart";
-import { useEffect, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
 
-function Dashboard() {
-const {
-  idleSeconds,
-  isActive,
-  activeSeconds,
-  sessionSeconds,
-} = useActivityMonitor();
-
-  const activityData = [
-    { time: "9 AM", value: 5 },
-    { time: "10 AM", value: 45 },
-    { time: "11 AM", value: 70 },
-    { time: "12 PM", value: 35 },
-    { time: "1 PM", value: 20 },
-    { time: "2 PM", value: 60 },
-    { time: "3 PM", value: 80 },
-    { time: "4 PM", value: 50 },
-  ];
-
-  const checkIdleTime = async () => {
-    if (!isTauri()) {
-      console.log(
-        "Idle detection is only available in the EyeGuard desktop app.",
-      );
-      return;
-    }
-
-    const idleSeconds = await invoke<number>("get_idle_time");
-
-    console.log(`Idle time: ${idleSeconds} seconds`);
-  };
-
-  const formatDuration = (seconds: number) => {
-  const totalSeconds = Math.floor(seconds);
-
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const remainingSeconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-
-  if (minutes > 0) {
-    return `${minutes}m ${remainingSeconds}s`;
-  }
-
-  return `${remainingSeconds}s`;
+type DashboardProps = {
+  activity: ReturnType<typeof useActivityMonitor>;
 };
 
-  useEffect(() => {
-    if (!isTauri()) {
-      return;
+function Dashboard({ activity }: DashboardProps) {
+  const { idleSeconds, isActive, activeSeconds, sessionSeconds } = activity;
+
+
+  const formatDuration = (seconds: number) => {
+    const totalSeconds = Math.floor(seconds);
+
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const remainingSeconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return `${hours}h ${minutes}m`;
     }
 
-    const checkActivity = async () => {
-      try {
-        const idle = await invoke<number>("get_idle_time");
+    if (minutes > 0) {
+      return `${minutes}m ${remainingSeconds}s`;
+    }
 
-        setIdleSeconds(idle);
-
-        // Consider the user idle after 60 seconds
-        setIsActive(idle < 60);
-      } catch (error) {
-        console.error("Failed to get idle time:", error);
-      }
-    };
-
-    checkActivity();
-
-    const interval = setInterval(checkActivity, 1000);
-
-    return () => clearInterval(interval);
-  }, []);
+    return `${remainingSeconds}s`;
+  };
 
   return (
     <div className="space-y-6">
@@ -111,10 +59,9 @@ const {
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <StatCard
           icon="🖥️"
-          label="Screen Time"
-          value="2h 34m"
-          description="Total active computer time"
-          status="Today"
+          label="Active Time"
+          value={formatDuration(activeSeconds)}
+          description="Active time while EyeGuard is open"          status="This session"
           statusClass="bg-blue-500/10 text-blue-400"
           hoverClass="hover:border-blue-500/40"
           iconClass="bg-blue-500/10"
@@ -143,15 +90,9 @@ const {
         />
       </div>
 
-      {/* Today's Activity */}
-      <ActivityChart data={activityData} />
       <div className="mt-2 text-sm text-slate-400">
-        Active time: {activeSeconds}s
+        Continuous session: {formatDuration(sessionSeconds)}
       </div>
-
-      <div className="mt-2 text-sm text-slate-400">
-  Continuous session: {formatDuration(sessionSeconds)}
-</div>
 
       {/* Wellness Status */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">

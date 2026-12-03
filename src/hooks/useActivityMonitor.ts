@@ -28,6 +28,18 @@ export function useActivityMonitor(): ActivityMonitor {
         const idle = await invoke<number>("get_idle_time");
         const now = Date.now();
 
+        const elapsedSeconds =
+          lastCheckTime.current === null
+            ? 0
+            : (now - lastCheckTime.current) / 1000;
+
+        const hasPollingGap =
+          elapsedSeconds > (ACTIVITY_CONFIG.pollingIntervalMs / 1000) * 3;
+
+        if (hasPollingGap) {
+          sessionStartTime.current = null;
+        }
+
         setIdleSeconds(idle);
 
         const active =
@@ -36,14 +48,10 @@ export function useActivityMonitor(): ActivityMonitor {
         setIsActive(active);
 
         // Track total active time
-        if (active && lastCheckTime.current !== null) {
-          const elapsedSeconds =
-            (now - lastCheckTime.current) / 1000;
-
-          setActiveSeconds((previous) => {
-            return previous + elapsedSeconds;
-          });
-        }
+        // Do not count a long pause as active time.
+if (active && lastCheckTime.current !== null && !hasPollingGap) {
+  setActiveSeconds((previous) => previous + elapsedSeconds);
+}
 
         // Track continuous active session
         if (active) {
