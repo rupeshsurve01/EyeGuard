@@ -6,40 +6,51 @@ import Settings from "./pages/Settings";
 import { useActivityMonitor } from "./hooks/useActivityMonitor";
 import { INITIAL_REMINDERS } from "./config/reminders";
 import type { Reminder } from "./config/reminders";
+import { useReminderNotifications } from "./hooks/useReminderNotifications";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const activity = useActivityMonitor();
 
-const [reminders, setReminders] = useState<Reminder[]>(() =>
-  INITIAL_REMINDERS.map((reminder) => {
-    const saved = localStorage.getItem(`eyeguard-reminder-${reminder.id}`);
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
+    INITIAL_REMINDERS.map((reminder) => {
+      const saved = localStorage.getItem(`eyeguard-reminder-${reminder.id}`);
 
-    return {
-      ...reminder,
-      enabled: saved === null ? reminder.enabled : saved === "true",
-    };
-  }),
-);
-
-useEffect(() => {
-  reminders.forEach((reminder) => {
-    localStorage.setItem(
-      `eyeguard-reminder-${reminder.id}`,
-      String(reminder.enabled),
-    );
-  });
-}, [reminders]);
-
-const toggleReminder = (id: number) => {
-  setReminders((current) =>
-    current.map((reminder) =>
-      reminder.id === id
-        ? { ...reminder, enabled: !reminder.enabled }
-        : reminder
-    )
+      return {
+        ...reminder,
+        enabled: saved === null ? reminder.enabled : saved === "true",
+      };
+    }),
   );
-};
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    () => localStorage.getItem("eyeguard-notifications") !== "false",
+  );
+
+  useReminderNotifications(reminders, activity, notificationsEnabled);
+
+  useEffect(() => {
+    reminders.forEach((reminder) => {
+      localStorage.setItem(
+        `eyeguard-reminder-${reminder.id}`,
+        String(reminder.enabled),
+      );
+    });
+  }, [reminders]);
+
+  useEffect(() => {
+    localStorage.setItem("eyeguard-notifications", String(notificationsEnabled));
+  }, [notificationsEnabled]);
+
+  const toggleReminder = (id: number) => {
+    setReminders((current) =>
+      current.map((reminder) =>
+        reminder.id === id
+          ? { ...reminder, enabled: !reminder.enabled }
+          : reminder,
+      ),
+    );
+  };
 
   const menuItems = [
     { name: "Dashboard", icon: "▦" },
@@ -125,7 +136,14 @@ const toggleReminder = (id: number) => {
 
           {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}
-          {activePage === "Settings" && <Settings />}
+          {activePage === "Settings" && (
+            <Settings
+              notificationsEnabled={notificationsEnabled}
+              onToggleNotifications={() =>
+                setNotificationsEnabled((enabled) => !enabled)
+              }
+            />
+          )}
 
           {activePage !== "Dashboard" &&
             activePage !== "Statistics" &&

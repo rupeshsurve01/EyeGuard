@@ -2,10 +2,7 @@
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 
 #[cfg(windows)]
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetLastInputInfo,
-    LASTINPUTINFO,
-};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 #[tauri::command]
 pub fn get_activity_status() -> String {
@@ -21,17 +18,13 @@ pub fn get_idle_time() -> u64 {
             dwTime: 0,
         };
 
-        let result = unsafe {
-            GetLastInputInfo(&mut last_input)
-        };
+        let result = unsafe { GetLastInputInfo(&mut last_input) };
 
         if result == 0 {
             return 0;
         }
 
-        let current_tick = unsafe {
-            GetTickCount()
-        };
+        let current_tick = unsafe { GetTickCount() };
 
         let idle_ms = current_tick.saturating_sub(last_input.dwTime);
 

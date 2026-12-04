@@ -1,8 +1,12 @@
 import { useState } from "react";
 
-function Settings() {
+interface SettingsProps {
+  notificationsEnabled: boolean;
+  onToggleNotifications: () => void;
+}
+
+function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps) {
   const [startWithSystem, setStartWithSystem] = useState(false);
-  const [notifications, setNotifications] = useState(true);
   const [webcamMonitoring, setWebcamMonitoring] = useState(false);
 
   return (
@@ -45,8 +49,8 @@ function Settings() {
           <SettingRow
             title="Desktop notifications"
             description="Allow EyeGuard to show wellness reminders."
-            enabled={notifications}
-            onToggle={() => setNotifications(!notifications)}
+            enabled={notificationsEnabled}
+            onToggle={onToggleNotifications}
           />
         </div>
       </div>
