@@ -4,10 +4,24 @@ import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
 import Settings from "./pages/Settings";
 import { useActivityMonitor } from "./hooks/useActivityMonitor";
+import { INITIAL_REMINDERS } from "./config/reminders";
+import type { Reminder } from "./config/reminders";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const activity = useActivityMonitor();
+
+  const [reminders, setReminders] = useState<Reminder[]>(INITIAL_REMINDERS);
+
+const toggleReminder = (id: number) => {
+  setReminders((current) =>
+    current.map((reminder) =>
+      reminder.id === id
+        ? { ...reminder, enabled: !reminder.enabled }
+        : reminder
+    )
+  );
+};
 
   const menuItems = [
     { name: "Dashboard", icon: "▦" },
@@ -92,7 +106,7 @@ function App() {
           {activePage === "Dashboard" && <Dashboard activity={activity} />}
 
           {activePage === "Statistics" && <Statistics />}
-          {activePage === "Reminders" && <Reminders />}
+          {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}
           {activePage === "Settings" && <Settings />}
 
           {activePage !== "Dashboard" &&

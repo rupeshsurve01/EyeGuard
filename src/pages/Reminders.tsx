@@ -1,52 +1,11 @@
-import { useState } from "react";
+import type { Reminder } from "../config/reminders";
 
-interface Reminder {
-  id: number;
-  title: string;
-  description: string;
-  interval: number;
-  unit: string;
-  enabled: boolean;
+interface RemindersProps {
+  reminders: Reminder[];
+  onToggle: (id: number) => void;
 }
 
-function Reminders() {
-  const [reminders, setReminders] = useState<Reminder[]>([
-    {
-      id: 1,
-      title: "20-20-20 Rule",
-      description: "Look at something 20 feet away for 20 seconds.",
-      interval: 20,
-      unit: "minutes",
-      enabled: true,
-    },
-    {
-      id: 2,
-      title: "Hydration",
-      description: "Take a moment to drink some water.",
-      interval: 30,
-      unit: "minutes",
-      enabled: true,
-    },
-    {
-      id: 3,
-      title: "Stretch Break",
-      description: "Stand up and stretch your body.",
-      interval: 60,
-      unit: "minutes",
-      enabled: false,
-    },
-  ]);
-
-  const toggleReminder = (id: number) => {
-    setReminders((current) =>
-      current.map((reminder) =>
-        reminder.id === id
-          ? { ...reminder, enabled: !reminder.enabled }
-          : reminder
-      )
-    );
-  };
-
+function Reminders({ reminders, onToggle }: RemindersProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -91,7 +50,7 @@ function Reminders() {
               </div>
 
               <button
-                onClick={() => toggleReminder(reminder.id)}
+                onClick={() => onToggle(reminder.id)}
                 className={`relative h-6 w-11 rounded-full transition ${
                   reminder.enabled
                     ? "bg-blue-600"
