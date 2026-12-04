@@ -110,7 +110,11 @@ function Dashboard({ activity }: DashboardProps) {
           icon="👁️"
           title="20-20-20 Rule"
           description="Regular eye-rest reminders"
-          nextReminder="In 12 minutes"
+          nextReminder={
+            secondsUntilBreak === 0
+              ? "Take a break now"
+              : `In ${formatDuration(secondsUntilBreak)}`
+          }
           interval="20 minutes"
           iconClass="bg-blue-500/10"
         />
