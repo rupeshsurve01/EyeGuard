@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
@@ -11,7 +11,25 @@ function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const activity = useActivityMonitor();
 
-  const [reminders, setReminders] = useState<Reminder[]>(INITIAL_REMINDERS);
+const [reminders, setReminders] = useState<Reminder[]>(() =>
+  INITIAL_REMINDERS.map((reminder) => {
+    const saved = localStorage.getItem(`eyeguard-reminder-${reminder.id}`);
+
+    return {
+      ...reminder,
+      enabled: saved === null ? reminder.enabled : saved === "true",
+    };
+  }),
+);
+
+useEffect(() => {
+  reminders.forEach((reminder) => {
+    localStorage.setItem(
+      `eyeguard-reminder-${reminder.id}`,
+      String(reminder.enabled),
+    );
+  });
+}, [reminders]);
 
 const toggleReminder = (id: number) => {
   setReminders((current) =>
@@ -103,7 +121,7 @@ const toggleReminder = (id: number) => {
 
         {/* Page Content */}
         <section className="p-8">
-          {activePage === "Dashboard" && <Dashboard activity={activity} />}
+          {activePage === "Dashboard" && <Dashboard activity={activity} reminders={reminders} />}
 
           {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}

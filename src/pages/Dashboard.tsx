@@ -2,13 +2,19 @@ import StatCard from "../components/StatCard";
 import WellnessCard from "../components/WellnessCard";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
 import { ACTIVITY_CONFIG } from "../config/activity";
+import type { Reminder } from "../config/reminders";
 
 type DashboardProps = {
   activity: ReturnType<typeof useActivityMonitor>;
+  reminders: Reminder[];
 };
 
-function Dashboard({ activity }: DashboardProps) {
+function Dashboard({ activity, reminders }: DashboardProps) {
   const { idleSeconds, isActive, activeSeconds, sessionSeconds } = activity;
+  const hydrationEnabled =
+    reminders.find((reminder) => reminder.id === 2)?.enabled ?? false;
+  const stretchBreakEnabled =
+    reminders.find((reminder) => reminder.id === 3)?.enabled ?? false;
 
   const formatDuration = (seconds: number) => {
     const totalSeconds = Math.floor(seconds);
@@ -32,6 +38,9 @@ function Dashboard({ activity }: DashboardProps) {
     0,
     ACTIVITY_CONFIG.eyeBreakIntervalSeconds - sessionSeconds,
   );
+
+  const eyeBreakEnabled =
+    reminders.find((reminder) => reminder.id === 1)?.enabled ?? false;
 
   return (
     <div className="space-y-6">
@@ -76,10 +85,10 @@ function Dashboard({ activity }: DashboardProps) {
         <StatCard
           icon="☕"
           label="Breaks Taken"
-          value="3"
-          description="Breaks completed today"
-          status="Good"
-          statusClass="bg-green-500/10 text-green-400"
+          value="—"
+          description="Break tracking coming soon"
+          status="Not tracked"
+          statusClass="bg-slate-700/50 text-slate-300"
           hoverClass="hover:border-green-500/40"
           iconClass="bg-green-500/10"
         />
@@ -88,11 +97,19 @@ function Dashboard({ activity }: DashboardProps) {
           icon="⏱️"
           label="Next Break"
           value={
-            secondsUntilBreak === 0
-              ? "Take a break"
-              : formatDuration(secondsUntilBreak)
+            !eyeBreakEnabled
+              ? "Disabled"
+              : secondsUntilBreak === 0
+                ? "Take a break"
+                : formatDuration(secondsUntilBreak)
           }
-          status={secondsUntilBreak === 0 ? "Due now" : "Upcoming"}
+          status={
+            !eyeBreakEnabled
+              ? "Off"
+              : secondsUntilBreak === 0
+                ? "Due now"
+                : "Upcoming"
+          }
           description="Based on continuous active time"
           statusClass="bg-yellow-500/10 text-yellow-400"
           hoverClass="hover:border-yellow-500/40"
@@ -106,27 +123,42 @@ function Dashboard({ activity }: DashboardProps) {
 
       {/* Wellness Status */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <WellnessCard
-          icon="👁️"
-          title="20-20-20 Rule"
-          description="Regular eye-rest reminders"
-          nextReminder={
-            secondsUntilBreak === 0
-              ? "Take a break now"
-              : `In ${formatDuration(secondsUntilBreak)}`
-          }
-          interval="20 minutes"
-          iconClass="bg-blue-500/10"
-        />
+        {eyeBreakEnabled && (
+          <WellnessCard
+            icon="???"
+            title="20-20-20 Rule"
+            description="Regular eye-rest reminders"
+            nextReminder={
+              secondsUntilBreak === 0
+                ? "Take a break now"
+                : `In ${formatDuration(secondsUntilBreak)}`
+            }
+            interval="20 minutes"
+            iconClass="bg-blue-500/10"
+          />
+        )}
 
-        <WellnessCard
-          icon="💧"
-          title="Hydration Reminder"
-          description="Stay hydrated while working"
-          nextReminder="In 28 minutes"
-          interval="30 minutes"
-          iconClass="bg-cyan-500/10"
-        />
+        {hydrationEnabled && (
+          <WellnessCard
+            icon="??"
+            title="Hydration Reminder"
+            description="Stay hydrated while working"
+            nextReminder="Scheduling coming soon"
+            interval="30 minutes"
+            iconClass="bg-cyan-500/10"
+          />
+        )}
+
+        {stretchBreakEnabled && (
+          <WellnessCard
+            icon="🧘"
+            title="Stretch Break"
+            description="Stand up and stretch your body."
+            nextReminder="Scheduling coming soon"
+            interval="60 minutes"
+            iconClass="bg-purple-500/10"
+          />
+        )}
       </div>
     </div>
   );
