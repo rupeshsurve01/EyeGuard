@@ -1,4 +1,5 @@
 import StatCard from "../components/StatCard";
+import CameraPreview from "../components/CameraPreview";
 import WellnessCard from "../components/WellnessCard";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
 import type { Reminder } from "../config/reminders";
@@ -64,6 +65,7 @@ function Dashboard({ activity, reminders }: DashboardProps) {
       </div>
 
       {/* Statistics Cards */}
+      <CameraPreview />
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         <StatCard
