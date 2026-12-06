@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { notify } from "../lib/notify";
-import type { Reminder } from "../config/reminders";
+import { elapsed, type Reminder } from "../config/reminders";
 
 type Activity = {
   activeSeconds: number;
@@ -33,14 +33,8 @@ export function useReminderNotifications(
       if (!reminder.enabled) continue;
 
       const intervalSeconds = reminder.interval * 60;
-      const current =
-        reminder.id === 1
-          ? activity.sessionSeconds
-          : activity.activeSeconds;
-      const prior =
-        reminder.id === 1
-          ? before.sessionSeconds
-          : before.activeSeconds;
+      const current = elapsed(reminder, activity);
+      const prior = elapsed(reminder, before);
 
       if (
         Math.floor(current / intervalSeconds) >

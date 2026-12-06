@@ -4,7 +4,7 @@ import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
 import Settings from "./pages/Settings";
 import { useActivityMonitor } from "./hooks/useActivityMonitor";
-import { INITIAL_REMINDERS } from "./config/reminders";
+import { loadReminders, saveReminders } from "./config/reminders";
 import type { Reminder } from "./config/reminders";
 import { useReminderNotifications } from "./hooks/useReminderNotifications";
 
@@ -13,16 +13,7 @@ function App() {
   const [cameraPanel, setCameraPanel] = useState<HTMLDivElement | null>(null);
   const activity = useActivityMonitor();
 
-  const [reminders, setReminders] = useState<Reminder[]>(() =>
-    INITIAL_REMINDERS.map((reminder) => {
-      const saved = localStorage.getItem(`eyeguard-reminder-${reminder.id}`);
-
-      return {
-        ...reminder,
-        enabled: saved === null ? reminder.enabled : saved === "true",
-      };
-    }),
-  );
+  const [reminders, setReminders] = useState<Reminder[]>(loadReminders);
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     () => localStorage.getItem("eyeguard-notifications") !== "false",
@@ -31,27 +22,34 @@ function App() {
   useReminderNotifications(reminders, activity, notificationsEnabled);
 
   useEffect(() => {
-    reminders.forEach((reminder) => {
-      localStorage.setItem(
-        `eyeguard-reminder-${reminder.id}`,
-        String(reminder.enabled),
-      );
-    });
+    saveReminders(reminders);
   }, [reminders]);
 
   useEffect(() => {
     localStorage.setItem("eyeguard-notifications", String(notificationsEnabled));
   }, [notificationsEnabled]);
 
-  const toggleReminder = (id: number) => {
-    setReminders((current) =>
-      current.map((reminder) =>
-        reminder.id === id
-          ? { ...reminder, enabled: !reminder.enabled }
-          : reminder,
-      ),
-    );
-  };
+  useEffect(() => {
+    if (activity.sessionSeconds === 0) {
+      setReminders(list => list.some(r => r.id === 1 && r.startSeconds)
+        ? list.map(r => r.id === 1 ? { ...r, startSeconds: 0 } : r)
+        : list);
+    }
+  }, [activity.sessionSeconds]);
+
+  function saveReminder(item: Reminder) {
+    setReminders(list => {
+      const old = list.find(r => r.id === item.id);
+      const restart = !old || old.interval !== item.interval || old.enabled !== item.enabled;
+      const updated = {
+        ...item,
+        startSeconds: restart
+          ? (item.id === 1 ? activity.sessionSeconds : activity.activeSeconds)
+          : old.startSeconds,
+      };
+      return old ? list.map(r => r.id === item.id ? updated : r) : [...list, updated];
+    });
+  }
 
   const pages = ["Dashboard", "Statistics", "Reminders", "Settings"];
   return (
@@ -75,7 +73,9 @@ function App() {
           </div>
 
           {activePage === "Statistics" && <Statistics />}
-          {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}
+          {activePage === "Reminders" && <Reminders reminders={reminders} onSave={saveReminder}
+            notificationsEnabled={notificationsEnabled}
+            onDelete={id => setReminders(list => list.filter(r => r.id !== id))} />}
           {activePage === "Settings" && (
             <Settings
               notificationsEnabled={notificationsEnabled}

@@ -1,6 +1,6 @@
 import CameraPreview from "../components/CameraPreview";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
-import type { Reminder } from "../config/reminders";
+import { elapsed, type Reminder } from "../config/reminders";
 
 type DashboardProps = {
   cameraPanel: HTMLDivElement | null;
@@ -40,8 +40,8 @@ function Dashboard({ cameraPanel, activity, reminders, notificationsEnabled }: D
       <CameraPreview panel={cameraPanel} isActive={isActive} notificationsEnabled={notificationsEnabled} />
       <section className="schedule"><h2>Session activity</h2><div><span>Active time</span><strong>{formatDuration(activeSeconds)}</strong></div>
         <div><span>Continuous session</span><strong>{formatDuration(sessionSeconds)}</strong></div>
-        {reminders.filter(r => r.enabled).map(r => <div key={r.id}><span>{r.title}</span>
-          <strong>In {formatDuration(secondsUntilNext(r, r.id === 1 ? sessionSeconds : activeSeconds))}</strong></div>)}
+        {reminders.filter(r => r.enabled).map(r => <div key={r.id}><span className="min-w-0 break-all">{r.title}</span>
+          <strong>In {formatDuration(secondsUntilNext(r, elapsed(r, activity)))}</strong></div>)}
       </section>
     </div>
   );

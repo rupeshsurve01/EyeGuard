@@ -1,4 +1,5 @@
 export interface Reminder {
+  startSeconds?: number;
   id: number;
   title: string;
   description: string;
@@ -33,3 +34,30 @@ export const INITIAL_REMINDERS: Reminder[] = [
     enabled: false,
   },
 ];
+export function elapsed(r: Reminder, activity: { sessionSeconds: number; activeSeconds: number }) {
+  const clock = r.id === 1 ? activity.sessionSeconds : activity.activeSeconds;
+  return Math.max(0, clock - (r.startSeconds ?? 0));
+}
+
+const key = "eyeguard-reminders-v1";
+
+export function saveReminders(list: Reminder[]) {
+  localStorage.setItem(key, JSON.stringify(list.map(({ startSeconds, ...settings }) => settings)));
+}
+
+export function loadReminders(): Reminder[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (Array.isArray(list) && list.length && list.every(r =>
+      Number.isSafeInteger(r?.id) && r.id > 0 && typeof r.title === "string" &&
+      typeof r.description === "string" && typeof r.enabled === "boolean" &&
+      Number.isInteger(r.interval) && r.interval > 0 && r.interval <= 1440
+    )) return list;
+  } catch {
+    // Recover the original switches if the saved list is unreadable.
+  }
+  return INITIAL_REMINDERS.map(r => {
+    const saved = localStorage.getItem("eyeguard-reminder-" + r.id);
+    return { ...r, enabled: saved === null ? r.enabled : saved === "true" };
+  });
+}

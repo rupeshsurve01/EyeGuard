@@ -7,37 +7,6 @@ import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
 
 type CameraStatus = "off" | "starting" | "live";
 
-function BlinkCheck({ readTotal, incomplete }: { readTotal: () => number; incomplete: boolean }) {
-  const [start, setStart] = useState<number | null>(null);
-  const [result, setResult] = useState<number | null>(null);
-  return (
-    <div className="mt-4 rounded-xl border border-slate-700 p-4 text-sm">
-      <h3 className="font-semibold">Check 10 blinks</h3>
-      <p className="mt-1 text-slate-300">
-        Count 10 natural blinks yourself, then finish. Keep the same sensitivity during the check.
-      </p>
-      <button type="button" className="mt-2 rounded-lg bg-slate-700 px-4 py-2"
-        onClick={() => {
-          if (start === null) {
-            setStart(readTotal());
-            setResult(null);
-          } else {
-            setResult(readTotal() - start);
-            setStart(null);
-          }
-        }}>
-        {start === null ? "Start check" : "Finish after 10 blinks"}
-      </button>
-      {result !== null && <p role="status" className="mt-2">
-        You counted 10. EyeGuard counted {result}. {result === 10 ? "The totals match." :
-          `Difference: ${Math.abs(result - 10)} ${result > 10 ? "extra" : "fewer"}.`}
-        {" "}Matching totals can still hide missed or extra blinks.
-      </p>}
-      {incomplete && <p className="mt-2 text-amber-300">The last minute includes tracking gaps or calibration time.</p>}
-    </div>
-  );
-}
-
 export default function CameraPreview({ panel, isActive, notificationsEnabled }: { panel: HTMLDivElement | null; isActive: boolean; notificationsEnabled: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -193,7 +162,7 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
           </p>
           <p className="mt-1 text-xs text-slate-300">
             {error || (status === "live"
-              ? blink.error || (blink.fps ? blink.total + " blinks · " + blink.fps + " fps" : blink.status)
+              ? blink.error || (blink.fps ? blink.total + " session blinks" : blink.status)
               : "Start monitoring from any page.")}
           </p>
           <button type="button" onClick={status === "off" ? () => void start() : stop}
@@ -256,7 +225,6 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
       <div className="monitor-readings">
         <div><small>Session blinks</small><strong>{status === "live" ? blink.total : "—"}</strong></div>
         <div><small>Last minute</small><strong>{blink.perMinute ?? "—"}<em> blinks</em></strong></div>
-        <div><small>Frame rate</small><strong>{blink.fps || "—"}<em> fps</em></strong></div>
       </div>
       <SmartBlinkReminder
         live={status === "live" && !blink.error}
@@ -297,30 +265,26 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
       </details>
       {status === "live" && (
         <>
-          <details className="device"><summary>Calibration &amp; diagnostics</summary>
-          {!blink.error && <div className="mt-4 rounded-xl border border-blue-800 p-4 text-sm">
-            <h3 className="font-semibold">Personal blink calibration</h3>
-            <p className="mt-1 text-slate-300">
-              Sit at your usual distance. Blink naturally about five times over 12 seconds.
-              Calibration blinks are excluded from your total. Settings last until the camera stops or changes.
-            </p>
+          {!blink.error && <details className="device"><summary>Blink settings</summary>
+          <div className="mt-4 text-sm">
+            <p>To personalise detection, blink naturally about five times during the 12-second calibration.</p>
             <button type="button" disabled={!blink.fps}
               className="mt-3 rounded-lg bg-blue-600 px-4 py-2 disabled:opacity-50"
               onClick={() => blink.configure(blink.setup.active ? "cancel" : "start")}>
-              {blink.setup.active ? "Cancel calibration" : blink.setup.calibrated ? "Calibrate again" : "Calibrate my blinks"}
+              {blink.setup.active ? "Cancel calibration" : blink.setup.calibrated ? "Calibrate again" : "Calibrate"}
             </button>
             {blink.setup.calibrated && !blink.setup.active &&
               <button type="button" className="ml-3 underline" onClick={() => blink.configure("reset")}>Remove calibration</button>}
             <p role="status" className="mt-2 text-blue-200">{blink.setup.message}</p>
-          </div>}
-          <div className="mt-3 rounded-xl bg-slate-950 p-4 text-sm">
+          </div>
+          <div className="mt-4 max-w-md border-t border-slate-800 pt-2 text-sm">
             <label className="block font-medium" htmlFor="blink-threshold">
               Blink sensitivity
             </label>
             <input id="blink-threshold" type="range" min={25} max={80} step={5}
               disabled={blink.setup.active}
               className="mt-2 w-full accent-blue-500" value={105 - threshold}
-              aria-valuetext={`Closure threshold ${threshold / 100}`}
+              aria-valuetext={`Sensitivity ${(80 - threshold) / 5 + 1} of 12`}
               onChange={(event) => {
                 const next = 105 - Number(event.target.value);
                 setThreshold(next);
@@ -328,31 +292,14 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
               }}
             />
             <div className="flex justify-between text-xs text-slate-400">
-              <span>Fewer false counts</span><span>Catch weaker blinks</span>
+              <span>Less sensitive</span><span>More sensitive</span>
             </div>
-            <p className="mt-3 text-slate-300">
-              Camera {blink.resolution || "-"} | Processed {blink.fps} fps | Peak closure (2 seconds) {blink.peak?.toFixed(2) ?? "-"} | Threshold {(threshold / 100).toFixed(2)}
-            </p>
-            <details className="mt-2 text-slate-300">
-              <summary className="cursor-pointer">Blink diagnostics</summary>
-              <p>Longest frame gap in the last 5 seconds: {blink.gap || "-"} ms</p>
-              <p>Last detection event: {blink.decision || "Waiting for video"}</p>
-              <p className="text-xs text-slate-400">A blink between frames may leave no event. Check these readings immediately after a missed blink.</p>
-            </details>
-            <p className="mt-2 text-slate-400">
-              Look ahead for a few seconds so EyeGuard can learn your usual eyelid opening. If quick blinks are missed, check the processed frame rate and try more light from the front.
-            </p>
             <button type="button" className="mt-2 text-blue-300 underline" onClick={() => {
               setThreshold(55);
               localStorage.removeItem("eyeguard-blink-threshold");
             }}>Reset sensitivity</button>
           </div>
-          <p className="mt-3 text-xs text-slate-400">
-            Counts reset when the camera stops or changes. The last-minute count
-            appears after 60 seconds. Prototype — compare with a manual count.
-          </p>
-          {!blink.setup.active && !blink.error && <BlinkCheck readTotal={blink.readTotal} incomplete={blink.incomplete} />}
-          </details>
+          </details>}
           {blink.error && (
             <p role="alert" className="mt-3 text-sm text-red-400">
               {blink.error}

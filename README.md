@@ -12,7 +12,7 @@ EyeGuard uses GitHub Actions for continuous integration and automated build veri
 
 ## Webcam blink monitoring
 
-At your usual working distance, choose **Calibrate my blinks** and blink
+At your usual working distance, choose **Blink settings → Calibrate** and blink
 naturally about five times over 12 seconds. EyeGuard uses the median resting
 score and the typical peak rise for each eye. It requires at least three
 distinct paired closures and limits amplification of weak signals. Failed
@@ -20,7 +20,7 @@ calibration leaves existing settings unchanged. Calibration samples are
 discarded after fitting. The profile lasts until the camera stops or changes.
 Calibration time is marked as a gap and its blinks are excluded.
 
-Use **Check 10 blinks** to compare a separate manual count with the app.
+Compare ten manually counted blinks with the change in the session total.
 Repeat under different lighting and note missed and extra events separately.
 Matching totals alone cannot establish accuracy. The camera requests 720p
 at 60 fps where available. Actual processing speed depends on the device.

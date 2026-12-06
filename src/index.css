@@ -66,7 +66,7 @@
 }
 .standby span,.feed-status,.monitor-readings small {font:600 11px/1.5 "Segoe UI",sans-serif;letter-spacing:.09em;text-transform:uppercase}
 .feed-status {margin:8px 0;color:#486258;letter-spacing:.045em}
-.monitor-readings {display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);margin:16px 0 20px;padding:15px 0}
+.monitor-readings {display:grid;grid-template-columns:repeat(2,1fr);border-block:1px solid var(--line);margin:16px 0 20px;padding:15px 0}
 .monitor-readings div+div {border-left:1px solid var(--line);padding-left:15px}
 .monitor-readings small {color:#546961}.monitor-readings strong {display:block;font:500 clamp(25px,3vw,40px)/1.25 Georgia,serif;font-variant-numeric:tabular-nums}.monitor-readings em {font:12px "Segoe UI",sans-serif;color:#5d7367}
 .device {border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.device summary {font-weight:600;font-size:14px}.device label {margin-top:12px}
