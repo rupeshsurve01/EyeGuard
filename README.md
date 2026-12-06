@@ -89,3 +89,13 @@ The seven-day rate divides total blinks by total tracked minutes.
 Counts are saved on each detected reliable blink, approximately once a
 second during tracking, and when the camera stops or the page closes.
 Records stay on this device until the app's local data is cleared.
+
+## Windows system tray
+
+Closing the main window hides EyeGuard when its tray icon is available.
+An already running camera remains on. Closing never starts a camera.
+Left-click the icon to reopen EyeGuard. Hover for camera status or
+right-click for Open EyeGuard, Stop camera and Quit EyeGuard.
+Quit ends monitoring and exits the app. If tray setup fails, closing
+the main window exits normally. Background tracking still depends on
+the WebView continuing to receive frames.

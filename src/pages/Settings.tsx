@@ -62,7 +62,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            Use the sidebar to start or stop the camera from any page. Minimising keeps the camera on.
+            Use the sidebar to start or stop the camera from any page. Closing hides EyeGuard in the Windows system tray and keeps an active camera on. Right-click the tray icon to stop the camera or quit.
           </p>
         </div>
         <div className="m-6 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">

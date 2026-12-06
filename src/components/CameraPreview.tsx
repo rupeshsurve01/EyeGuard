@@ -1,5 +1,7 @@
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import SmartBlinkReminder from "./SmartBlinkReminder";
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
 
@@ -74,24 +76,36 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
     };
   }, []);
 
-  function releaseCamera() {
+  const releaseCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
-  }
+  }, []);
 
-  function stop() {
+  const stop = useCallback(() => {
     requestRef.current += 1;
     releaseCamera();
     setStatus("off");
-  }
+  }, [releaseCamera]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listener = listen("tray-stop-camera", stop);
+    return () => { void listener.then(unlisten => unlisten()); };
+  }, [stop]);
+
+  useEffect(() => {
+    if (isTauri()) {
+      void invoke("camera_status", { status }).catch(console.error);
+    }
+  }, [status]);
 
   useEffect(
     () => () => {
       requestRef.current += 1;
       releaseCamera();
     },
-    [],
+    [releaseCamera],
   );
 
   async function start(cameraId = selectedCamera) {
@@ -180,12 +194,13 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
           <p className="mt-1 text-xs text-slate-300">
             {error || (status === "live"
               ? blink.error || (blink.fps ? blink.total + " blinks · " + blink.fps + " fps" : blink.status)
-              : "Monitoring continues across pages and while minimised.")}
+              : "Start monitoring from any page.")}
           </p>
           <button type="button" onClick={status === "off" ? () => void start() : stop}
             className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600">
             {status === "off" ? "Start camera" : status === "starting" ? "Cancel" : "Stop camera"}
           </button>
+          <p className="mt-2 text-xs text-slate-400">Closing hides EyeGuard in the tray. The camera stays on until stopped. Right-click the tray icon to quit.</p>
         </div>, panel)}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -193,7 +208,8 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
             Blink monitoring
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            The camera stays on across pages and while minimised until you stop it or quit. Video stays on this device.
+            Closing the window hides EyeGuard in the system tray. An active camera stays on.
+            Right-click the tray icon to stop the camera or quit. Video stays on this device.
           </p>
         </div>
         {status === "off" ? (
