@@ -76,3 +76,16 @@ not diagnostic criteria. Missed blinks can affect the estimate.
 The silent card fades away after five seconds. With desktop notifications off,
 blink prompts appear inside EyeGuard only. Preview gentle reminder works without
 a camera and does not affect automatic timing. Other timed reminders are independent.
+
+## Daily blink history
+
+Statistics shows today and seven-day periods in local calendar time. History
+starts with the first tracked session after this feature is installed. Each
+day stores only a blink count and reliable tracking duration in localStorage.
+Idle time, calibration and unreliable observations are excluded using the
+same checks as smart reminders. Rates appear after one tracked minute.
+The seven-day rate divides total blinks by total tracked minutes.
+
+Counts are saved on each detected reliable blink, approximately once a
+second during tracking, and when the camera stops or the page closes.
+Records stay on this device until the app's local data is cleared.

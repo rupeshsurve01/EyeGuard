@@ -1,3 +1,4 @@
+import { historyStore } from "../lib/blinkHistory";
 import { watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
@@ -163,8 +164,9 @@ export function useBlinkMonitor(
             lastUnreliable = now;
             samples.length = 0;
           }
-          windowStats.update(now, activeRef.current && usable && !learning &&
+          const trackedMs = windowStats.update(now, activeRef.current && usable && !learning &&
             processed.length >= 10 && lastUnreliable !== now, counter.total > before);
+          if (trackedMs) historyStore.record(new Date(), trackedMs, counter.total > before);
           faceStatus = light.tooDark
             ? "Too dark to count reliably. Counting paused. Add light in front of you."
             : !usable ? "Eyes not tracked. Face the camera and check the lighting."
@@ -222,8 +224,12 @@ export function useBlinkMonitor(
         setMetrics((current) => ({ ...current, status: "Detection stopped", error: "Blink detection failed. Stop and restart the camera to retry." }));
       }
     }
+    const save = () => historyStore.flush();
+    window.addEventListener("pagehide", save);
     void initialize();
     return () => {
+      window.removeEventListener("pagehide", save);
+      save();
       cancelled = true;
       counterRef.current = null;
       window.clearInterval(watchdog);

@@ -18,14 +18,15 @@ export class BlinkWindow {
     const delta = now - this.previous;
     this.reliable = usable && delta > 0 && delta <= 250;
     this.previous = usable ? now : -Infinity;
-    if (!usable) return;
+    if (!usable) return 0;
     this.lastGood = now;
-    if (!this.reliable) return;
+    if (!this.reliable) return 0;
     this.elapsed += delta;
     if (blinked) this.events.push(this.elapsed);
     while (this.events.length && this.events[0] <= this.elapsed - WINDOW_MS) {
       this.events.shift();
     }
+    return delta;
   }
 
   snapshot() {
