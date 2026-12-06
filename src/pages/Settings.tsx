@@ -127,6 +127,7 @@ function SettingRow({
         className={`relative h-6 w-11 shrink-0 rounded-full transition ${
           enabled ? "bg-blue-600" : "bg-slate-700"
         }`}
+        role="switch" aria-checked={enabled}
         aria-label={`Toggle ${title}`}
       >
         <span

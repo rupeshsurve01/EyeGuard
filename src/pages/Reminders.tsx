@@ -32,11 +32,7 @@ function Reminders({ reminders, onToggle }: RemindersProps) {
           >
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-xl">
-                  {reminder.id === 1 && "👁️"}
-                  {reminder.id === 2 && "💧"}
-                  {reminder.id === 3 && "🧘"}
-                </div>
+                <div className="interval-mark">{reminder.interval}<small>min</small></div>
 
                 <div>
                   <h2 className="font-semibold text-white">
@@ -56,6 +52,7 @@ function Reminders({ reminders, onToggle }: RemindersProps) {
                     ? "bg-blue-600"
                     : "bg-slate-700"
                 }`}
+                role="switch" aria-checked={reminder.enabled}
                 aria-label={`Toggle ${reminder.title}`}
               >
                 <span
@@ -94,18 +91,6 @@ function Reminders({ reminders, onToggle }: RemindersProps) {
         ))}
       </div>
 
-      {/* Information */}
-      <div className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-5">
-        <h3 className="font-semibold text-blue-400">
-          About reminders
-        </h3>
-
-        <p className="mt-2 text-sm leading-6 text-slate-400">
-          These settings control which wellness reminders EyeGuard
-          will use. Notification scheduling will be connected to the
-          native desktop layer later.
-        </p>
-      </div>
     </div>
   );
 }

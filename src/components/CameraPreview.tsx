@@ -182,7 +182,7 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
 
   return (
     <section
-      className="rounded-2xl border border-slate-800 bg-slate-900 p-6"
+      className="monitor rounded-2xl border border-slate-800 bg-slate-900 p-6"
       aria-labelledby="camera-heading"
     >
       {panel && createPortal(
@@ -205,11 +205,10 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 id="camera-heading" className="text-lg font-semibold">
-            Blink monitoring
+            Camera preview
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Closing the window hides EyeGuard in the system tray. An active camera stays on.
-            Right-click the tray icon to stop the camera or quit. Video stays on this device.
+            Processed locally on your device.
           </p>
         </div>
         {status === "off" ? (
@@ -228,6 +227,37 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
           </button>
         )}
       </div>
+      <div className="viewfinder relative overflow-hidden">
+        <video
+          ref={videoRef}
+          muted
+          playsInline
+          className="h-full w-full -scale-x-100 object-contain"
+          aria-label="Mirrored webcam preview"
+        />
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-contain"
+        />
+        {status !== "live" && (
+          <div className="standby"><div className="webcam-art" aria-hidden="true"><i /></div><span>
+            {status === "starting"
+              ? "Waiting for camera permission and video…"
+              : "Camera is off"}
+          </span></div>
+        )}
+      </div>
+      <p className="feed-status" role="status">
+        {status === "live"
+          ? blink.status
+          : "Camera standby"}
+      </p>
+      <div className="monitor-readings">
+        <div><small>Session blinks</small><strong>{status === "live" ? blink.total : "—"}</strong></div>
+        <div><small>Last minute</small><strong>{blink.perMinute ?? "—"}<em> blinks</em></strong></div>
+        <div><small>Frame rate</small><strong>{blink.fps || "—"}<em> fps</em></strong></div>
+      </div>
       <SmartBlinkReminder
         live={status === "live" && !blink.error}
         active={isActive}
@@ -237,7 +267,7 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
         sampledAt={blink.sampledAt}
         fps={blink.fps}
       />
-      <label className="mb-4 block text-sm text-slate-300">
+      <details className="device"><summary>Camera selection</summary>      <label className="mb-4 block text-sm text-slate-300">
         Camera
         <select
           value={selectedCamera}
@@ -264,34 +294,10 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
           access.
         </span>
       </label>
-      <div className="relative mx-auto aspect-video max-w-xl overflow-hidden rounded-xl bg-slate-950">
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          className="h-full w-full -scale-x-100 object-contain"
-          aria-label="Mirrored webcam preview"
-        />
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-contain"
-        />
-        {status !== "live" && (
-          <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-400">
-            {status === "starting"
-              ? "Waiting for camera permission and video…"
-              : "Camera is off"}
-          </div>
-        )}
-      </div>
-      <p className="mt-3 text-sm text-slate-400" role="status">
-        {status === "live"
-          ? blink.status
-          : "Start the camera when you are ready."}
-      </p>
+      </details>
       {status === "live" && (
         <>
+          <details className="device"><summary>Calibration &amp; diagnostics</summary>
           {!blink.error && <div className="mt-4 rounded-xl border border-blue-800 p-4 text-sm">
             <h3 className="font-semibold">Personal blink calibration</h3>
             <p className="mt-1 text-slate-300">
@@ -341,29 +347,12 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
               localStorage.removeItem("eyeguard-blink-threshold");
             }}>Reset sensitivity</button>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-4">
-            <div className="rounded-xl bg-slate-950 p-4">
-              <p className="text-sm text-slate-400">Blinks this session</p>
-              <p className="mt-1 text-2xl font-semibold">{blink.total}</p>
-            </div>
-            <div className="rounded-xl bg-slate-950 p-4">
-              <p className="text-sm text-slate-400">
-                Blinks in the last 60 seconds
-              </p>
-              <p className="mt-1 text-2xl font-semibold">
-                {blink.perMinute ?? "—"}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {blink.incomplete ? "Tracking gaps or calibration in the last minute. Some blinks may be missing."
-                  : blink.perMinute === null ? "Collecting the first minute" : "Detected blinks"}
-              </p>
-            </div>
-          </div>
           <p className="mt-3 text-xs text-slate-400">
             Counts reset when the camera stops or changes. The last-minute count
             appears after 60 seconds. Prototype — compare with a manual count.
           </p>
           {!blink.setup.active && !blink.error && <BlinkCheck readTotal={blink.readTotal} incomplete={blink.incomplete} />}
+          </details>
           {blink.error && (
             <p role="alert" className="mt-3 text-sm text-red-400">
               {blink.error}
