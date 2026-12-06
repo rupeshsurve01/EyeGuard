@@ -9,3 +9,38 @@ This template should help get you started developing with Tauri, React and Types
 ## Development
 
 EyeGuard uses GitHub Actions for continuous integration and automated build verification.
+
+## Webcam blink monitoring
+
+At your usual working distance, choose **Calibrate my blinks** and blink
+naturally about five times over 12 seconds. EyeGuard uses the median resting
+score and the typical peak rise for each eye. It requires at least three
+distinct paired closures and limits amplification of weak signals. Failed
+calibration leaves existing settings unchanged. Calibration samples are
+discarded after fitting. The profile lasts until the camera stops or changes.
+Calibration time is marked as a gap and its blinks are excluded.
+
+Use **Check 10 blinks** to compare a separate manual count with the app.
+Repeat under different lighting and note missed and extra events separately.
+Matching totals alone cannot establish accuracy. The camera requests 720p
+at 60 fps where available. Actual processing speed depends on the device.
+
+Start the desktop app with `npm run tauri dev`. On the Dashboard, select the
+laptop webcam and start it. Green points show the detected eyelid landmarks.
+The session count increments after both eyes close and reopen. A rolling
+60-second count becomes available after the first minute.
+
+The MediaPipe model and WASM runtime are bundled in `public/mediapipe`, so this
+feature processes frames locally and works without downloading a model at
+runtime. Stopping or switching cameras, or leaving the Dashboard, resets the
+session and releases camera/model resources.
+
+Run `npm test` to check the counting state machine and `npm run build` to build
+the frontend. `tests/model-smoke.html`, served from the repository root over
+localhost, checks model loading and inference on a blank canvas without using
+a camera.
+
+Blink thresholds are provisional. Compare the count with manual observation
+under different lighting, camera angles and eyewear. No accuracy percentage is
+claimed. Inference currently runs on the UI thread, so slower devices may miss blinks. The rolling count includes only
+detected events. Time spent out of view remains part of the rolling window.

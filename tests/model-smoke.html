@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>EyeGuard model smoke test</title>
+<p id="result">Loading local model…</p>
+<script type="module">
+  // Serve the repository root with a local HTTP server, then open this page.
+  // Uses a blank canvas. No webcam access is requested.
+  import { FilesetResolver, FaceLandmarker } from "../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs";
+  const output = document.querySelector("#result");
+  let detector;
+  try {
+    const files = await FilesetResolver.forVisionTasks("/public/mediapipe/wasm");
+    detector = await FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: "/public/mediapipe/face_landmarker.task", delegate: "CPU" },
+      runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true,
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#888";
+    context.fillRect(0, 0, 640, 480);
+    const result = detector.detectForVideo(canvas, performance.now());
+    if (result.faceLandmarks.length !== 0) throw new Error("Unexpected face on blank frame");
+    output.textContent = "PASS: local model loaded and processed a blank frame without a face.";
+  } catch (error) {
+    output.textContent = `FAIL: ${error.message}`;
+  } finally {
+    detector?.close();
+  }
+</script>
