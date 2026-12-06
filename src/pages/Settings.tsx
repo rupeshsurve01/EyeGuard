@@ -7,7 +7,6 @@ interface SettingsProps {
 
 function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps) {
   const [startWithSystem, setStartWithSystem] = useState(false);
-  const [webcamMonitoring, setWebcamMonitoring] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -63,28 +62,16 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            Control optional camera-based wellness features.
+            Use the sidebar to start or stop the camera from any page. Minimising keeps the camera on.
           </p>
         </div>
-
-        <div className="divide-y divide-slate-800">
-          <SettingRow
-            title="Webcam monitoring"
-            description="Allow EyeGuard to use your webcam for optional blink and posture detection."
-            enabled={webcamMonitoring}
-            onToggle={() => setWebcamMonitoring(!webcamMonitoring)}
-          />
-        </div>
-
         <div className="m-6 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
           <p className="text-sm font-medium text-yellow-400">
             Privacy first
           </p>
 
           <p className="mt-1 text-sm leading-6 text-slate-400">
-            Webcam monitoring is optional. EyeGuard should process
-            camera data locally and should not record or upload
-            camera footage.
+            EyeGuard processes frames locally. It does not record or upload video.
           </p>
         </div>
       </div>

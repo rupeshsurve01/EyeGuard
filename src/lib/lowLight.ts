@@ -50,8 +50,9 @@ export function createLightAdjuster() {
         lastFace = now;
       } else if (now - lastFace > 1000) region = centre;
     },
-    prepare(video: HTMLVideoElement, now: number) {
-      const { videoWidth: w, videoHeight: h } = video;
+feat: enable background blink monitoring across pages and while minimized    prepare(video: HTMLVideoElement | HTMLCanvasElement, now: number) {
+      const w = "videoWidth" in video ? video.videoWidth : video.width;
+      const h = "videoHeight" in video ? video.videoHeight : video.height;
       if (meter && now - lastCheck >= 350) {
         lastCheck = now;
         meter.drawImage(video, region.x*w, region.y*h, region.w*w, region.h*h, 0, 0, 32, 24);

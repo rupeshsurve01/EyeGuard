@@ -1,3 +1,4 @@
+import { watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
 import { createLightAdjuster } from "../lib/lowLight";
@@ -43,7 +44,7 @@ export function useBlinkMonitor(
       return;
     }
     let cancelled = false;
-    let frame = 0;
+    let stopFrames: (() => void) | undefined;
     let detector: import("@mediapipe/tasks-vision").FaceLandmarker | undefined;
     const counter = new BlinkCounter();
     counterRef.current = counter;
@@ -58,14 +59,8 @@ export function useBlinkMonitor(
     let faceStatus = "Waiting for video…";
     const canvas = canvasRef.current;
     const source = videoRef.current;
-    const useVideoFrames = typeof source?.requestVideoFrameCallback === "function";
     const processed: number[] = [];
     const intervals: { time: number; gap: number }[] = [];
-    function schedule() {
-      frame = useVideoFrames && source
-        ? source.requestVideoFrameCallback((now, metadata) => processFrame(now, metadata.mediaTime))
-        : requestAnimationFrame(now => processFrame(now));
-    }
     const watchdog = window.setInterval(() => {
       if (!detector || performance.now() - lastInference < 750) return;
       if (calibration.current.active) {
@@ -106,7 +101,8 @@ export function useBlinkMonitor(
         }
         detector = model;
         startedAt = performance.now();
-        schedule();
+        if (!source) throw new Error("Camera unavailable");
+        stopFrames = watchCamera(source, (image, seconds) => processFrame(performance.now(), image, seconds));
       } catch (error) {
         if (!cancelled) {
           detector?.close();
@@ -116,22 +112,20 @@ export function useBlinkMonitor(
       }
     }
 
-    function processFrame(now: number, mediaTime?: number) {
+    function processFrame(now: number, video: HTMLVideoElement | HTMLCanvasElement, seconds: number) {
       if (cancelled || !detector) return;
-      // Register before inference so the next frame can queue while we work.
-      schedule();
-      const video = videoRef.current;
+      const width = "videoWidth" in video ? video.videoWidth : video.width;
+      const height = "videoHeight" in video ? video.videoHeight : video.height;
       try {
-        if (document.hidden || !video || video.readyState < 2 || video.paused) {
+        if (!width || !height) {
           lastUnreliable = now;
           samples.length = 0;
           counter.resetSequence();
           clearOverlay();
           windowStats.update(now, false, false);
           faceStatus = "Monitoring paused";
-        } else if ((mediaTime ?? video.currentTime) !== lastFrameTime) {
+        } else if (seconds !== lastFrameTime) {
           lastInference = now;
-          const seconds = mediaTime ?? video.currentTime;
           if (lastFrameTime >= 0) {
             const gap = (seconds - lastFrameTime) * 1000;
             if (gap > 250 || gap <= 0) lastUnreliable = now;
@@ -149,7 +143,7 @@ export function useBlinkMonitor(
           const left = scores?.find((score) => score.categoryName === "eyeBlinkLeft")?.score ?? null;
           const right = scores?.find((score) => score.categoryName === "eyeBlinkRight")?.score ?? null;
           counter.setThreshold(thresholdRef.current);
-          const gaps = face ? eyeGaps(face, video.videoWidth, video.videoHeight) : undefined;
+          const gaps = face ? eyeGaps(face, width, height) : undefined;
           // Measure closure using video timestamps. Keep the rolling minute
           // on the app clock so time away from the camera still expires.
           const usable = !!face && left !== null && right !== null && !light.tooDark;
@@ -176,10 +170,10 @@ export function useBlinkMonitor(
             : !usable ? "Eyes not tracked. Face the camera and check the lighting."
             : light.gain > 1.05 ? `Low light · Brightening analysis frames ${light.gain.toFixed(1)}×. Some blinks may be missed.`
             : "Face detected";
-          const ctx = canvas?.getContext("2d");
+          const ctx = !document.hidden && canvas?.getClientRects().length ? canvas.getContext("2d") : null;
           if (canvas && ctx) {
-            if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
-            if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+            if (canvas.width !== width) canvas.width = width;
+            if (canvas.height !== height) canvas.height = height;
             clearOverlay();
             ctx.fillStyle = "#34d399";
             if (face) EYE_POINTS.forEach((index) => {
@@ -210,7 +204,7 @@ export function useBlinkMonitor(
             gap: Math.round(Math.max(0, ...intervals.map(sample => sample.gap))),
             decision: counter.lastDecision,
             peak: samples.length ? Math.max(...samples.map(sample => sample.score)) : null,
-            resolution: video?.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "",
+            resolution: width ? `${width} × ${height}` : "",
             status: faceStatus,
             total: counter.total,
             incomplete: now - lastUnreliable < 60_000,
@@ -221,6 +215,7 @@ export function useBlinkMonitor(
       } catch {
         calibration.current.cancel();
         syncSetup();
+        stopFrames?.();
         detector.close();
         detector = undefined;
         clearOverlay();
@@ -232,8 +227,7 @@ export function useBlinkMonitor(
       cancelled = true;
       counterRef.current = null;
       window.clearInterval(watchdog);
-      if (useVideoFrames && source) source.cancelVideoFrameCallback(frame);
-      else cancelAnimationFrame(frame);
+      stopFrames?.();
       detector?.close();
       clearOverlay();
     };

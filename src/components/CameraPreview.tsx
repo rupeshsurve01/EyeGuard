@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import SmartBlinkReminder from "./SmartBlinkReminder";
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
@@ -35,11 +36,11 @@ function BlinkCheck({ readTotal, incomplete }: { readTotal: () => number; incomp
   );
 }
 
-export default function CameraPreview({ isActive, notificationsEnabled }: { isActive: boolean; notificationsEnabled: boolean }) {
+export default function CameraPreview({ panel, isActive, notificationsEnabled }: { panel: HTMLDivElement | null; isActive: boolean; notificationsEnabled: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  // Invalidates requests that finish after Stop, navigation or unmount.
+  // Invalidates requests that finish after Stop, camera change or unmount.
   const requestRef = useRef(0);
   const [status, setStatus] = useState<CameraStatus>("off");
   const [error, setError] = useState("");
@@ -170,13 +171,29 @@ export default function CameraPreview({ isActive, notificationsEnabled }: { isAc
       className="rounded-2xl border border-slate-800 bg-slate-900 p-6"
       aria-labelledby="camera-heading"
     >
+      {panel && createPortal(
+        <div className="mx-4 mt-4 rounded-xl border border-slate-700 bg-slate-950/50 p-3 text-sm">
+          <p className="flex items-center gap-2 font-medium">
+            <span className={`h-2 w-2 rounded-full ${status === "live" ? "bg-teal-400" : "bg-slate-500"}`} />
+            {status === "live" ? "Camera on" : status === "starting" ? "Connecting" : "Camera off"}
+          </p>
+          <p className="mt-1 text-xs text-slate-300">
+            {error || (status === "live"
+              ? blink.error || (blink.fps ? blink.total + " blinks · " + blink.fps + " fps" : blink.status)
+              : "Monitoring continues across pages and while minimised.")}
+          </p>
+          <button type="button" onClick={status === "off" ? () => void start() : stop}
+            className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600">
+            {status === "off" ? "Start camera" : status === "starting" ? "Cancel" : "Stop camera"}
+          </button>
+        </div>, panel)}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 id="camera-heading" className="text-lg font-semibold">
             Blink monitoring
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Preview stays on this device. No video is recorded or uploaded.
+            The camera stays on across pages and while minimised until you stop it or quit. Video stays on this device.
           </p>
         </div>
         {status === "off" ? (

@@ -34,7 +34,7 @@ export default function SmartBlinkReminder({ live, active, desktop, calibrating,
 
   useEffect(() => {
     latest.current = enabled && average !== null && average < 10 ? sampledAt : 0;
-    const valid = () => latest.current > 0 && !document.hidden &&
+    const valid = () => latest.current > 0 &&
       performance.now() - latest.current < 750;
     const now = Date.now();
     const due = reminderPlan(average, Number(localStorage.getItem(key + "-last")), now);

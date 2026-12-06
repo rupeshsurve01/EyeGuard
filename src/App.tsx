@@ -10,6 +10,7 @@ import { useReminderNotifications } from "./hooks/useReminderNotifications";
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+  const [cameraPanel, setCameraPanel] = useState<HTMLDivElement | null>(null);
   const activity = useActivityMonitor();
 
   const [reminders, setReminders] = useState<Reminder[]>(() =>
@@ -75,6 +76,8 @@ function App() {
           </div>
         </div>
 
+        <div ref={setCameraPanel} />
+
         {/* Navigation */}
         <nav className="flex-1 space-y-2 p-4">
           {menuItems.map((item) => (
@@ -132,7 +135,10 @@ function App() {
 
         {/* Page Content */}
         <section className="p-8">
-          {activePage === "Dashboard" && <Dashboard notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />}
+          {/* Keep the camera session mounted when navigating. */}
+          <div hidden={activePage !== "Dashboard"}>
+            <Dashboard cameraPanel={cameraPanel} notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />
+          </div>
 
           {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}

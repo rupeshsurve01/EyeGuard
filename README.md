@@ -32,8 +32,17 @@ The session count increments after both eyes close and reopen. A rolling
 
 The MediaPipe model and WASM runtime are bundled in `public/mediapipe`, so this
 feature processes frames locally and works without downloading a model at
-runtime. Stopping or switching cameras, or leaving the Dashboard, resets the
-session and releases camera/model resources.
+runtime. Start or stop the camera from the sidebar on any page. Navigation
+preserves the session, calibration and rolling counts. Stopping, switching
+cameras or quitting releases the current session. Camera access is opt-in
+each time the app starts.
+
+When available, MediaStreamTrackProcessor reads frames directly from the
+camera while the desktop window is minimised. Older runtimes use preview
+callbacks, which may pause in the background. If Windows suspends capture,
+the app excludes missing frames from reminder calculations. A tracking gap
+over five seconds restarts the five-minute average. Keep desktop notifications
+enabled to see floating reminders outside EyeGuard.
 
 Run `npm test` to check the counting state machine and `npm run build` to build
 the frontend. `tests/model-smoke.html`, served from the repository root over
@@ -47,7 +56,7 @@ detected events. Time spent out of view remains part of the rolling window.
 
 ## Smart blink reminders
 
-Keep the Dashboard open with the camera running. EyeGuard divides the number
+With the camera running, EyeGuard divides the number
 of detected blinks in the last five minutes of reliable tracking by five.
 The live one-minute count is separate. Brief tracking gaps pause collection.
 More than five seconds without usable tracking restarts the sample. Idle time,
