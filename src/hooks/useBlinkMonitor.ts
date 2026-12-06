@@ -3,13 +3,16 @@ import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
 import { createLightAdjuster } from "../lib/lowLight";
 import { BlinkCalibration } from "../lib/blinkCalibration";
 
-const INITIAL = { status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "" };
+import { BlinkWindow } from "../lib/blinkReminder";
+
+const INITIAL = { windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "" };
 
 export function useBlinkMonitor(
   videoRef: RefObject<HTMLVideoElement | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
   active: boolean,
   threshold: number,
+  userActive: boolean,
 ) {
   const [metrics, setMetrics] = useState(INITIAL);
   const calibration = useRef(new BlinkCalibration());
@@ -27,6 +30,8 @@ export function useBlinkMonitor(
     counterRef.current?.resetSequence();
     syncSetup();
   }
+  const activeRef = useRef(userActive);
+  useEffect(() => { activeRef.current = userActive; }, [userActive]);
   const thresholdRef = useRef(threshold);
   useEffect(() => { thresholdRef.current = threshold; }, [threshold]);
 
@@ -42,6 +47,7 @@ export function useBlinkMonitor(
     let detector: import("@mediapipe/tasks-vision").FaceLandmarker | undefined;
     const counter = new BlinkCounter();
     counterRef.current = counter;
+    const windowStats = new BlinkWindow();
     const lighting = createLightAdjuster();
     let lastUnreliable = -Infinity;
     let lastFrameTime = -1;
@@ -68,9 +74,10 @@ export function useBlinkMonitor(
       }
       counter.resetSequence();
       lastUnreliable = performance.now();
+      windowStats.update(lastUnreliable, false, false);
       processed.length = samples.length = 0;
       clearOverlay();
-      setMetrics(current => ({ ...current, perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
+      setMetrics(current => ({ ...current, windowStats: windowStats.snapshot(), perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
     }, 500);
     setMetrics({ ...INITIAL, status: "Loading blink detection…" });
 
@@ -120,6 +127,7 @@ export function useBlinkMonitor(
           samples.length = 0;
           counter.resetSequence();
           clearOverlay();
+          windowStats.update(now, false, false);
           faceStatus = "Monitoring paused";
         } else if ((mediaTime ?? video.currentTime) !== lastFrameTime) {
           lastInference = now;
@@ -132,6 +140,7 @@ export function useBlinkMonitor(
           }
           lastFrameTime = seconds;
           processed.push(now);
+          while (processed.length && processed[0] <= now - 1000) processed.shift();
           const light = lighting.prepare(video, now);
           const result = detector.detectForVideo(light.input, now);
           const face = result.faceLandmarks[0];
@@ -149,6 +158,7 @@ export function useBlinkMonitor(
             calibration.current.collect(now, usable ? [left, right] : null);
             syncSetup();
           }
+          const before = counter.total;
           if (usable && !learning) {
             const [a, b] = calibration.current.adjust(left, right);
             counter.update(a, b, seconds * 1000, gaps, now);
@@ -159,6 +169,8 @@ export function useBlinkMonitor(
             lastUnreliable = now;
             samples.length = 0;
           }
+          windowStats.update(now, activeRef.current && usable && !learning &&
+            processed.length >= 10 && lastUnreliable !== now, counter.total > before);
           faceStatus = light.tooDark
             ? "Too dark to count reliably. Counting paused. Add light in front of you."
             : !usable ? "Eyes not tracked. Face the camera and check the lighting."
@@ -182,6 +194,7 @@ export function useBlinkMonitor(
           samples.length = 0;
           counter.resetSequence();
           clearOverlay();
+          windowStats.update(now, false, false);
           faceStatus = "Waiting for new video frames…";
         }
         if (now - lastDisplay >= 200) {
@@ -191,6 +204,8 @@ export function useBlinkMonitor(
           while (intervals.length && intervals[0].time <= now - 5000) intervals.shift();
           while (samples.length && samples[0].time < now - 2000) samples.shift();
           setMetrics({
+            windowStats: windowStats.snapshot(),
+            sampledAt: lastInference,
             fps: processed.length,
             gap: Math.round(Math.max(0, ...intervals.map(sample => sample.gap))),
             decision: counter.lastDecision,

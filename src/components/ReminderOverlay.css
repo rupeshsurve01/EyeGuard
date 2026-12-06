@@ -1,0 +1,42 @@
+.gentle-card {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1000;
+  pointer-events: none;
+  width: min(328px, 94vw);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 17px;
+  border: 1px solid #91dcd74d;
+  border-radius: 22px;
+  background: linear-gradient(115deg, #183846fa, #172438fa 65%);
+  color: #f6fcff;
+  font: 14px/1.32 "Segoe UI", sans-serif;
+  animation: gentle-fade 5s ease-in-out both;
+}
+.gentle-card.floating { right: 6px; bottom: 6px; }
+.gentle-card small { color: #96e4d7; font-size: 11px; letter-spacing: 1px; }
+.gentle-card strong { display: block; font-size: 16px; font-weight: 600; }
+.gentle-card p { margin: 2px 0 0; color: #d3e2ec; font-size: 13px; }
+.gentle-symbol {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #73e6cf17;
+  color: #9cebdd;
+  animation: breathe-once 5s ease-in-out;
+}
+@keyframes gentle-fade {
+  0%, 100% { opacity: 0; }
+  14%, 78% { opacity: 1; }
+}
+@keyframes breathe-once {
+  50% { transform: scale(1.06); box-shadow: 0 0 0 5px #73e6cf0c; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gentle-symbol { animation: none; }
+}

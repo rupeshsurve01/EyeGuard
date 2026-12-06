@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import SmartBlinkReminder from "./SmartBlinkReminder";
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
 
 type CameraStatus = "off" | "starting" | "live";
@@ -34,7 +35,7 @@ function BlinkCheck({ readTotal, incomplete }: { readTotal: () => number; incomp
   );
 }
 
-export default function CameraPreview() {
+export default function CameraPreview({ isActive, notificationsEnabled }: { isActive: boolean; notificationsEnabled: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -48,7 +49,7 @@ export default function CameraPreview() {
     const saved = Number(localStorage.getItem("eyeguard-blink-threshold"));
     return saved >= 25 && saved <= 80 ? saved : 55;
   });
-  const blink = useBlinkMonitor(videoRef, canvasRef, status === "live", threshold / 100);
+  const blink = useBlinkMonitor(videoRef, canvasRef, status === "live", threshold / 100, isActive);
 
   useEffect(() => {
     let mounted = true;
@@ -194,6 +195,15 @@ export default function CameraPreview() {
           </button>
         )}
       </div>
+      <SmartBlinkReminder
+        live={status === "live" && !blink.error}
+        active={isActive}
+        desktop={notificationsEnabled}
+        calibrating={blink.setup.active}
+        stats={blink.windowStats}
+        sampledAt={blink.sampledAt}
+        fps={blink.fps}
+      />
       <label className="mb-4 block text-sm text-slate-300">
         Camera
         <select

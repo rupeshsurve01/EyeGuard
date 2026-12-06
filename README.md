@@ -44,3 +44,26 @@ Blink thresholds are provisional. Compare the count with manual observation
 under different lighting, camera angles and eyewear. No accuracy percentage is
 claimed. Inference currently runs on the UI thread, so slower devices may miss blinks. The rolling count includes only
 detected events. Time spent out of view remains part of the rolling window.
+
+## Smart blink reminders
+
+Keep the Dashboard open with the camera running. EyeGuard divides the number
+of detected blinks in the last five minutes of reliable tracking by five.
+The live one-minute count is separate. Brief tracking gaps pause collection.
+More than five seconds without usable tracking restarts the sample. Idle time,
+calibration, missing eyes, very dark frames and processing below 10 fps are excluded.
+
+| Detected blinks in five minutes | Average per minute | Minimum time since last blink reminder |
+| --- | --- | --- |
+| 0–24 | Below 5 | 15 minutes |
+| 25–49 | 5 to below 10 | 30 minutes |
+| 50 or more | 10 or more | No reminder |
+
+The first eligible reminder can appear as soon as the average is available.
+The current rate determines the interval from the last reminder, even across
+restarts. Messages rotate within each range. The limits are prototype settings,
+not diagnostic criteria. Missed blinks can affect the estimate.
+
+The silent card fades away after five seconds. With desktop notifications off,
+blink prompts appear inside EyeGuard only. Preview gentle reminder works without
+a camera and does not affect automatic timing. Other timed reminders are independent.

@@ -48,7 +48,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
 
           <SettingRow
             title="Desktop notifications"
-            description="Allow EyeGuard to show wellness reminders."
+            description="Show silent reminders over other apps. They fade away after five seconds and let clicks pass through."
             enabled={notificationsEnabled}
             onToggle={onToggleNotifications}
           />

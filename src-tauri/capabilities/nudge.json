@@ -1,0 +1,12 @@
+{
+  "identifier": "nudge",
+  "description": "Display a silent, click-through reminder.",
+  "windows": ["nudge"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-set-position",
+    "core:window:allow-show",
+    "core:window:allow-hide"
+  ]
+}

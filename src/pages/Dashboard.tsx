@@ -5,11 +5,12 @@ import { useActivityMonitor } from "../hooks/useActivityMonitor";
 import type { Reminder } from "../config/reminders";
 
 type DashboardProps = {
+  notificationsEnabled: boolean;
   activity: ReturnType<typeof useActivityMonitor>;
   reminders: Reminder[];
 };
 
-function Dashboard({ activity, reminders }: DashboardProps) {
+function Dashboard({ activity, reminders, notificationsEnabled }: DashboardProps) {
   const { idleSeconds, isActive, activeSeconds, sessionSeconds } = activity;
   const eyeBreak = reminders.find((reminder) => reminder.id === 1);
   const hydration = reminders.find((reminder) => reminder.id === 2);
@@ -65,7 +66,7 @@ function Dashboard({ activity, reminders }: DashboardProps) {
       </div>
 
       {/* Statistics Cards */}
-      <CameraPreview />
+      <CameraPreview isActive={isActive} notificationsEnabled={notificationsEnabled} />
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         <StatCard

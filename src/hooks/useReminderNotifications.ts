@@ -1,37 +1,12 @@
 import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from "@tauri-apps/plugin-notification";
+import { notify } from "../lib/notify";
 import type { Reminder } from "../config/reminders";
 
 type Activity = {
   activeSeconds: number;
   sessionSeconds: number;
 };
-
-let permissionRequest: Promise<boolean> | null = null;
-
-async function notify(reminder: Reminder, isEnabled: () => boolean) {
-  try {
-    permissionRequest ??= (async () => {
-      if (await isPermissionGranted()) return true;
-      return (await requestPermission()) === "granted";
-    })();
-
-    if ((await permissionRequest) && isEnabled()) {
-      sendNotification({
-        title: reminder.title,
-        body: reminder.description,
-      });
-    }
-  } catch (error) {
-    permissionRequest = null;
-    console.error("Could not send reminder:", error);
-  }
-}
 
 export function useReminderNotifications(
   reminders: Reminder[],

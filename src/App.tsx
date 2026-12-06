@@ -132,7 +132,7 @@ function App() {
 
         {/* Page Content */}
         <section className="p-8">
-          {activePage === "Dashboard" && <Dashboard activity={activity} reminders={reminders} />}
+          {activePage === "Dashboard" && <Dashboard notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />}
 
           {activePage === "Statistics" && <Statistics />}
           {activePage === "Reminders" && <Reminders reminders={reminders} onToggle={toggleReminder} />}
