@@ -313,7 +313,7 @@ export default function CameraPreview({
         </div>
       </div>
       <ViewingDistance
-        reading={blink.distance}
+        checks={blink.distanceChecks} reading={blink.distance}
         live={status === "live" && !blink.error}
         fov={cameraFov}
         onFov={saveCameraAngle}

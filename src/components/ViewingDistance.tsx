@@ -2,11 +2,13 @@ import type { DistanceReading } from "../lib/viewingDistance";
 
 export default function ViewingDistance({
   reading,
+  checks,
   live,
   fov,
   onFov,
 }: {
   reading: DistanceReading;
+  checks: string[];
   live: boolean;
   fov: number | null;
   onFov: (value: number | null) => void;
@@ -31,10 +33,17 @@ export default function ViewingDistance({
           ? "Rough estimate · camera lens unknown. Uses an assumed 70° viewing angle and may be substantially off."
           : "Approximate estimate using your camera viewing angle. Accuracy has not been verified."}
       </p>
+      {live && <details className="distance-options">
+        <summary>Why does the reading disappear?</summary>
+        <p>Checks that interrupted readings in the last five seconds. Brief blinks are normal.</p>
+        {checks.length ? <ul className="list-disc pl-5">
+          {checks.map(message => <li key={message}>{message}</li>)}
+        </ul> : <p>No recent tracking interruptions.</p>}
+      </details>}
       <details className="distance-options">
         <summary>About this estimate</summary>
         <p>
-          Uses iris size to estimate distance to the selected camera. For screen
+          EyeGuard uses iris size for the starting estimate, then tracks the spacing between your outer eye corners. For screen
           distance, place the camera beside your screen. A phone elsewhere
           measures distance to the phone.
         </p>
@@ -67,7 +76,7 @@ export default function ViewingDistance({
           ))}
         </select>
         <p>
-          Only change this if you know the horizontal angle for your current
+          Changing this angle recalculates distance even if you sit still. Only change it if you know the horizontal angle for your current
           video mode. A diagonal angle is different. This setting is saved for
           this camera.
         </p>
