@@ -1,3 +1,4 @@
+import { DEFAULT_HORIZONTAL_FOV, DistanceSmoother, estimateDistance, type DistanceReading } from "../lib/viewingDistance";
 import { historyStore } from "../lib/blinkHistory";
 import { watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -7,7 +8,8 @@ import { BlinkCalibration } from "../lib/blinkCalibration";
 
 import { BlinkWindow } from "../lib/blinkReminder";
 
-const INITIAL = { windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "" };
+const NO_DISTANCE: DistanceReading = { cm: null, message: "Start the camera to estimate distance" };
+const INITIAL = { distance: NO_DISTANCE, windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "" };
 
 export function useBlinkMonitor(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -15,7 +17,10 @@ export function useBlinkMonitor(
   active: boolean,
   threshold: number,
   userActive: boolean,
+  distanceFov = DEFAULT_HORIZONTAL_FOV,
 ) {
+  const fovRef = useRef(distanceFov);
+  fovRef.current = distanceFov;
   const [metrics, setMetrics] = useState(INITIAL);
   const calibration = useRef(new BlinkCalibration());
   const counterRef = useRef<BlinkCounter | null>(null);
@@ -51,6 +56,14 @@ export function useBlinkMonitor(
     counterRef.current = counter;
     const windowStats = new BlinkWindow();
     const lighting = createLightAdjuster();
+    const distanceFilter = new DistanceSmoother();
+    let distance = NO_DISTANCE;
+    let previousFov = fovRef.current;
+    let previousSize = "";
+    function clearDistance(message = "Waiting for camera frames") {
+      distanceFilter.reset();
+      distance = { cm: null, message };
+    }
     let lastUnreliable = -Infinity;
     let lastFrameTime = -1;
     let lastInference = -Infinity;
@@ -69,11 +82,12 @@ export function useBlinkMonitor(
         syncSetup();
       }
       counter.resetSequence();
+      clearDistance();
       lastUnreliable = performance.now();
       windowStats.update(lastUnreliable, false, false);
       processed.length = samples.length = 0;
       clearOverlay();
-      setMetrics(current => ({ ...current, windowStats: windowStats.snapshot(), perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
+      setMetrics(current => ({ ...current, distance, windowStats: windowStats.snapshot(), perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
     }, 500);
     setMetrics({ ...INITIAL, status: "Loading blink detection…" });
 
@@ -92,6 +106,7 @@ export function useBlinkMonitor(
           runningMode: "VIDEO",
           numFaces: 1,
           outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
           minFaceDetectionConfidence: 0.6,
           minFacePresenceConfidence: 0.6,
           minTrackingConfidence: 0.6,
@@ -119,6 +134,7 @@ export function useBlinkMonitor(
       const height = "videoHeight" in video ? video.videoHeight : video.height;
       try {
         if (!width || !height) {
+          clearDistance();
           lastUnreliable = now;
           samples.length = 0;
           counter.resetSequence();
@@ -148,6 +164,14 @@ export function useBlinkMonitor(
           // Measure closure using video timestamps. Keep the rolling minute
           // on the app clock so time away from the camera still expires.
           const usable = !!face && left !== null && right !== null && !light.tooDark;
+          const frameSize = `${width}x${height}`;
+          if (previousFov !== fovRef.current || previousSize !== frameSize) distanceFilter.reset();
+          previousFov = fovRef.current;
+          previousSize = frameSize;
+          distance = distanceFilter.update(estimateDistance({
+            face, matrix: result.facialTransformationMatrixes[0]?.data,
+            width, height, left, right, usable, fov: fovRef.current,
+          }), now);
           const learning = calibration.current.active;
           if (learning) {
             calibration.current.collect(now, usable ? [left, right] : null);
@@ -170,8 +194,8 @@ export function useBlinkMonitor(
           faceStatus = light.tooDark
             ? "Too dark to count reliably. Counting paused. Add light in front of you."
             : !usable ? "Eyes not tracked. Face the camera and check the lighting."
-            : light.gain > 1.05 ? `Low light · Brightening analysis frames ${light.gain.toFixed(1)}×. Some blinks may be missed.`
-            : "Face detected";
+              : light.gain > 1.05 ? `Low light · Brightening analysis frames ${light.gain.toFixed(1)}×. Some blinks may be missed.`
+                : "Face detected";
           const ctx = !document.hidden && canvas?.getClientRects().length ? canvas.getContext("2d") : null;
           if (canvas && ctx) {
             if (canvas.width !== width) canvas.width = width;
@@ -186,6 +210,7 @@ export function useBlinkMonitor(
             });
           }
         } else if (now - lastInference > 500) {
+          clearDistance();
           lastUnreliable = now;
           samples.length = 0;
           counter.resetSequence();
@@ -200,6 +225,7 @@ export function useBlinkMonitor(
           while (intervals.length && intervals[0].time <= now - 5000) intervals.shift();
           while (samples.length && samples[0].time < now - 2000) samples.shift();
           setMetrics({
+            distance,
             windowStats: windowStats.snapshot(),
             sampledAt: lastInference,
             fps: processed.length,
@@ -221,7 +247,7 @@ export function useBlinkMonitor(
         detector.close();
         detector = undefined;
         clearOverlay();
-        setMetrics((current) => ({ ...current, status: "Detection stopped", error: "Blink detection failed. Stop and restart the camera to retry." }));
+        setMetrics((current) => ({ ...current, distance: NO_DISTANCE, status: "Detection stopped", error: "Blink detection failed. Stop and restart the camera to retry." }));
       }
     }
     const save = () => historyStore.flush();

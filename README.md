@@ -99,3 +99,38 @@ right-click for Open EyeGuard, Stop camera and Quit EyeGuard.
 Quit ends monitoring and exits the app. If tray setup fails, closing
 the main window exits normally. Background tracking still depends on
 the WebView continuing to receive frames.
+
+## Experimental camera-distance estimate
+
+The Dashboard now estimates distance automatically from the horizontal iris
+landmarks already returned by Face Landmarker. No distance entry is required.
+It assumes an iris diameter of 11.7 mm and a 70-degree horizontal camera field
+of view. The standard web camera API does not supply focal length. Therefore,
+the default reading is explicitly a rough, uncalibrated estimate and may be
+substantially wrong for a different lens, zoom or video crop. It is not a
+measured screen distance or a validated ergonomic assessment.
+
+About this estimate optionally accepts a known horizontal field of view,
+stored locally per camera. Do not use a diagonal FOV specification. Even a
+known FOV does not remove individual iris-size variation or tracking errors.
+A phone away from the display estimates distance to that phone.
+
+The estimate uses both eyes, a frontal-head check, minimum iris detail and
+open-eye scores. Missing, dark or turned-face frames clear the reading immediately. During a
+brief blink the last estimate is held, labelled as such, for at most 400 ms
+since the last usable frame. Longer closures clear it. A short median filter
+requires at least 200 ms of observations and reduces jitter. Values are rounded
+to 1 cm below 25 cm, otherwise to 5 cm, with a small margin at rounding
+boundaries to reduce flicker. This display precision does not imply accuracy.
+The numerical estimate range is 5-150 cm; actual camera focus and face tracking
+can limit the usable range. Cropped eyes or a missing face produce an explanatory
+message rather than a guessed distance. Changes
+to video dimensions or viewing angle reset the filter. Camera
+stop, tracking interruption and camera changes clear the reading. No distance
+notifications are enabled in this version.
+
+Validation still required on real webcams: compare displayed values at measured
+30, 50 and 70 cm, with different users and lighting. Check turning away,
+blinking, stopping, switching cameras and changing the viewing-angle setting.
+Confirm the blink counter still performs acceptably. Automated tests check
+geometry, invalid inputs and smoothing, not real-world measurement accuracy.

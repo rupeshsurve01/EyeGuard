@@ -1,0 +1,77 @@
+import type { DistanceReading } from "../lib/viewingDistance";
+
+export default function ViewingDistance({
+  reading,
+  live,
+  fov,
+  onFov,
+}: {
+  reading: DistanceReading;
+  live: boolean;
+  fov: number | null;
+  onFov: (value: number | null) => void;
+}) {
+  return (
+    <section className="distance-card" aria-labelledby="distance-title">
+      <div className="distance-heading">
+        <div>
+          <h3 id="distance-title">
+            Camera distance <span>Experimental</span>
+          </h3>
+          <p>
+            {live ? reading.message : "Start the camera to estimate distance"}
+          </p>
+        </div>
+        <strong>
+          {live && reading.cm !== null ? `~${reading.cm} cm` : "—"}
+        </strong>
+      </div>
+      <p className="distance-note">
+        {fov === null
+          ? "Rough estimate · camera lens unknown. Uses an assumed 70° viewing angle and may be substantially off."
+          : "Approximate estimate using your camera viewing angle. Accuracy has not been verified."}
+      </p>
+      <details className="distance-options">
+        <summary>About this estimate</summary>
+        <p>
+          Uses iris size to estimate distance to the selected camera. For screen
+          distance, place the camera beside your screen. A phone elsewhere
+          measures distance to the phone.
+        </p>
+        <p>
+          Face forward with both eyes clearly visible. The last reading stays
+          briefly during a blink. Turning away or losing tracking hides it.
+          Glasses, lighting, zoom and camera cropping can affect the result. No
+          distance reminders are sent.
+        </p>
+        <p>
+          At close range, keep your whole face and both eyes in frame. If the
+          camera cannot focus or track your face, move back slightly. Smaller
+          display steps below 25 cm do not mean higher accuracy.
+        </p>
+        <label htmlFor="distance-fov">
+          Camera horizontal viewing angle (optional)
+        </label>
+        <select
+          id="distance-fov"
+          value={fov === null ? "" : String(fov)}
+          onChange={(e) =>
+            onFov(e.target.value === "" ? null : Number(e.target.value))
+          }
+        >
+          <option value="">Unknown — use rough estimate</option>
+          {Array.from({ length: 81 }, (_, i) => i + 30).map((degrees) => (
+            <option key={degrees} value={degrees}>
+              {degrees}° horizontal
+            </option>
+          ))}
+        </select>
+        <p>
+          Only change this if you know the horizontal angle for your current
+          video mode. A diagonal angle is different. This setting is saved for
+          this camera.
+        </p>
+      </details>
+    </section>
+  );
+}

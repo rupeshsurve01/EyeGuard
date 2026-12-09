@@ -1,3 +1,5 @@
+import ViewingDistance from "./ViewingDistance";
+import { DEFAULT_HORIZONTAL_FOV } from "../lib/viewingDistance";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -7,7 +9,15 @@ import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
 
 type CameraStatus = "off" | "starting" | "live";
 
-export default function CameraPreview({ panel, isActive, notificationsEnabled }: { panel: HTMLDivElement | null; isActive: boolean; notificationsEnabled: boolean }) {
+export default function CameraPreview({
+  panel,
+  isActive,
+  notificationsEnabled,
+}: {
+  panel: HTMLDivElement | null;
+  isActive: boolean;
+  notificationsEnabled: boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -17,11 +27,52 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
   const [error, setError] = useState("");
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [selectedCamera, setSelectedCamera] = useState("");
+  const [cameraAngles, setCameraAngles] = useState<Record<string, number>>(
+    () => {
+      try {
+        const saved = JSON.parse(
+          localStorage.getItem("eyeguard-camera-angles-v1") ?? "{}",
+        );
+        if (!saved || typeof saved !== "object" || Array.isArray(saved))
+          return {};
+        return Object.fromEntries(
+          Object.entries(saved).filter(
+            ([, v]) =>
+              typeof v === "number" &&
+              Number.isInteger(v) &&
+              v >= 30 &&
+              v <= 110,
+          ),
+        ) as Record<string, number>;
+      } catch {
+        return {};
+      }
+    },
+  );
+  const cameraFov = cameraAngles[selectedCamera] ?? null;
+  function saveCameraAngle(value: number | null) {
+    const next = { ...cameraAngles };
+    if (value === null) delete next[selectedCamera];
+    else next[selectedCamera] = value;
+    setCameraAngles(next);
+    try {
+      localStorage.setItem("eyeguard-camera-angles-v1", JSON.stringify(next));
+    } catch {
+      /* Use for this session. */
+    }
+  }
   const [threshold, setThreshold] = useState(() => {
     const saved = Number(localStorage.getItem("eyeguard-blink-threshold"));
     return saved >= 25 && saved <= 80 ? saved : 55;
   });
-  const blink = useBlinkMonitor(videoRef, canvasRef, status === "live", threshold / 100, isActive);
+  const blink = useBlinkMonitor(
+    videoRef,
+    canvasRef,
+    status === "live",
+    threshold / 100,
+    isActive,
+    cameraFov ?? DEFAULT_HORIZONTAL_FOV,
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -60,7 +111,9 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
   useEffect(() => {
     if (!isTauri()) return;
     const listener = listen("tray-stop-camera", stop);
-    return () => { void listener.then(unlisten => unlisten()); };
+    return () => {
+      void listener.then((unlisten) => unlisten());
+    };
   }, [stop]);
 
   useEffect(() => {
@@ -154,23 +207,44 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
       className="monitor rounded-2xl border border-slate-800 bg-slate-900 p-6"
       aria-labelledby="camera-heading"
     >
-      {panel && createPortal(
-        <div className="mx-4 mt-4 rounded-xl border border-slate-700 bg-slate-950/50 p-3 text-sm">
-          <p className="flex items-center gap-2 font-medium">
-            <span className={`h-2 w-2 rounded-full ${status === "live" ? "bg-teal-400" : "bg-slate-500"}`} />
-            {status === "live" ? "Camera on" : status === "starting" ? "Connecting" : "Camera off"}
-          </p>
-          <p className="mt-1 text-xs text-slate-300">
-            {error || (status === "live"
-              ? blink.error || (blink.fps ? blink.total + " session blinks" : blink.status)
-              : "Start monitoring from any page.")}
-          </p>
-          <button type="button" onClick={status === "off" ? () => void start() : stop}
-            className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600">
-            {status === "off" ? "Start camera" : status === "starting" ? "Cancel" : "Stop camera"}
-          </button>
-          <p className="mt-2 text-xs text-slate-400">Closing hides EyeGuard in the tray. The camera stays on until stopped. Right-click the tray icon to quit.</p>
-        </div>, panel)}
+      {panel &&
+        createPortal(
+          <div className="mx-4 mt-4 rounded-xl border border-slate-700 bg-slate-950/50 p-3 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <span
+                className={`h-2 w-2 rounded-full ${status === "live" ? "bg-teal-400" : "bg-slate-500"}`}
+              />
+              {status === "live"
+                ? "Camera on"
+                : status === "starting"
+                  ? "Connecting"
+                  : "Camera off"}
+            </p>
+            <p className="mt-1 text-xs text-slate-300">
+              {error ||
+                (status === "live"
+                  ? blink.error ||
+                    (blink.fps ? blink.total + " session blinks" : blink.status)
+                  : "Start monitoring from any page.")}
+            </p>
+            <button
+              type="button"
+              onClick={status === "off" ? () => void start() : stop}
+              className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600"
+            >
+              {status === "off"
+                ? "Start camera"
+                : status === "starting"
+                  ? "Cancel"
+                  : "Stop camera"}
+            </button>
+            <p className="mt-2 text-xs text-slate-400">
+              Closing hides EyeGuard in the tray. The camera stays on until
+              stopped. Right-click the tray icon to quit.
+            </p>
+          </div>,
+          panel,
+        )}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 id="camera-heading" className="text-lg font-semibold">
@@ -210,22 +284,40 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
           className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-contain"
         />
         {status !== "live" && (
-          <div className="standby"><div className="webcam-art" aria-hidden="true"><i /></div><span>
-            {status === "starting"
-              ? "Waiting for camera permission and video…"
-              : "Camera is off"}
-          </span></div>
+          <div className="standby">
+            <div className="webcam-art" aria-hidden="true">
+              <i />
+            </div>
+            <span>
+              {status === "starting"
+                ? "Waiting for camera permission and video…"
+                : "Camera is off"}
+            </span>
+          </div>
         )}
       </div>
       <p className="feed-status" role="status">
-        {status === "live"
-          ? blink.status
-          : "Camera standby"}
+        {status === "live" ? blink.status : "Camera standby"}
       </p>
       <div className="monitor-readings">
-        <div><small>Session blinks</small><strong>{status === "live" ? blink.total : "—"}</strong></div>
-        <div><small>Last minute</small><strong>{blink.perMinute ?? "—"}<em> blinks</em></strong></div>
+        <div>
+          <small>Session blinks</small>
+          <strong>{status === "live" ? blink.total : "—"}</strong>
+        </div>
+        <div>
+          <small>Last minute</small>
+          <strong>
+            {blink.perMinute ?? "—"}
+            <em> blinks</em>
+          </strong>
+        </div>
       </div>
+      <ViewingDistance
+        reading={blink.distance}
+        live={status === "live" && !blink.error}
+        fov={cameraFov}
+        onFov={saveCameraAngle}
+      />
       <SmartBlinkReminder
         live={status === "live" && !blink.error}
         active={isActive}
@@ -235,71 +327,113 @@ export default function CameraPreview({ panel, isActive, notificationsEnabled }:
         sampledAt={blink.sampledAt}
         fps={blink.fps}
       />
-      <details className="device"><summary>Camera selection</summary>      <label className="mb-4 block text-sm text-slate-300">
-        Camera
-        <select
-          value={selectedCamera}
-          disabled={status === "starting"}
-          onChange={(event) => {
-            const id = event.target.value;
-            setSelectedCamera(id);
-            setError("");
-            if (status === "live") void start(id);
-          }}
-          className="mt-2 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 disabled:opacity-50"
-        >
-          <option value="">System default camera</option>
-          {cameras
-            .filter((camera) => camera.deviceId)
-            .map((camera, index) => (
-              <option key={camera.deviceId} value={camera.deviceId}>
-                {camera.label || `Camera ${index + 1}`}
-              </option>
-            ))}
-        </select>
-        <span className="mt-1 block text-xs text-slate-400">
-          Choose your laptop webcam. Camera names may appear after you allow
-          access.
-        </span>
-      </label>
+      <details className="device">
+        <summary>Camera selection</summary>{" "}
+        <label className="mb-4 block text-sm text-slate-300">
+          Camera
+          <select
+            value={selectedCamera}
+            disabled={status === "starting"}
+            onChange={(event) => {
+              const id = event.target.value;
+              setSelectedCamera(id);
+              setError("");
+              if (status === "live") void start(id);
+            }}
+            className="mt-2 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 disabled:opacity-50"
+          >
+            <option value="">System default camera</option>
+            {cameras
+              .filter((camera) => camera.deviceId)
+              .map((camera, index) => (
+                <option key={camera.deviceId} value={camera.deviceId}>
+                  {camera.label || `Camera ${index + 1}`}
+                </option>
+              ))}
+          </select>
+          <span className="mt-1 block text-xs text-slate-400">
+            Choose your laptop webcam. Camera names may appear after you allow
+            access.
+          </span>
+        </label>
       </details>
       {status === "live" && (
         <>
-          {!blink.error && <details className="device"><summary>Blink settings</summary>
-          <div className="mt-4 text-sm">
-            <p>To personalise detection, blink naturally about five times during the 12-second calibration.</p>
-            <button type="button" disabled={!blink.fps}
-              className="mt-3 rounded-lg bg-blue-600 px-4 py-2 disabled:opacity-50"
-              onClick={() => blink.configure(blink.setup.active ? "cancel" : "start")}>
-              {blink.setup.active ? "Cancel calibration" : blink.setup.calibrated ? "Calibrate again" : "Calibrate"}
-            </button>
-            {blink.setup.calibrated && !blink.setup.active &&
-              <button type="button" className="ml-3 underline" onClick={() => blink.configure("reset")}>Remove calibration</button>}
-            <p role="status" className="mt-2 text-blue-200">{blink.setup.message}</p>
-          </div>
-          <div className="mt-4 max-w-md border-t border-slate-800 pt-2 text-sm">
-            <label className="block font-medium" htmlFor="blink-threshold">
-              Blink sensitivity
-            </label>
-            <input id="blink-threshold" type="range" min={25} max={80} step={5}
-              disabled={blink.setup.active}
-              className="mt-2 w-full accent-blue-500" value={105 - threshold}
-              aria-valuetext={`Sensitivity ${(80 - threshold) / 5 + 1} of 12`}
-              onChange={(event) => {
-                const next = 105 - Number(event.target.value);
-                setThreshold(next);
-                localStorage.setItem("eyeguard-blink-threshold", String(next));
-              }}
-            />
-            <div className="flex justify-between text-xs text-slate-400">
-              <span>Less sensitive</span><span>More sensitive</span>
-            </div>
-            <button type="button" className="mt-2 text-blue-300 underline" onClick={() => {
-              setThreshold(55);
-              localStorage.removeItem("eyeguard-blink-threshold");
-            }}>Reset sensitivity</button>
-          </div>
-          </details>}
+          {!blink.error && (
+            <details className="device">
+              <summary>Blink settings</summary>
+              <div className="mt-4 text-sm">
+                <p>
+                  To personalise detection, blink naturally about five times
+                  during the 12-second calibration.
+                </p>
+                <button
+                  type="button"
+                  disabled={!blink.fps}
+                  className="mt-3 rounded-lg bg-blue-600 px-4 py-2 disabled:opacity-50"
+                  onClick={() =>
+                    blink.configure(blink.setup.active ? "cancel" : "start")
+                  }
+                >
+                  {blink.setup.active
+                    ? "Cancel calibration"
+                    : blink.setup.calibrated
+                      ? "Calibrate again"
+                      : "Calibrate"}
+                </button>
+                {blink.setup.calibrated && !blink.setup.active && (
+                  <button
+                    type="button"
+                    className="ml-3 underline"
+                    onClick={() => blink.configure("reset")}
+                  >
+                    Remove calibration
+                  </button>
+                )}
+                <p role="status" className="mt-2 text-blue-200">
+                  {blink.setup.message}
+                </p>
+              </div>
+              <div className="mt-4 max-w-md border-t border-slate-800 pt-2 text-sm">
+                <label className="block font-medium" htmlFor="blink-threshold">
+                  Blink sensitivity
+                </label>
+                <input
+                  id="blink-threshold"
+                  type="range"
+                  min={25}
+                  max={80}
+                  step={5}
+                  disabled={blink.setup.active}
+                  className="mt-2 w-full accent-blue-500"
+                  value={105 - threshold}
+                  aria-valuetext={`Sensitivity ${(80 - threshold) / 5 + 1} of 12`}
+                  onChange={(event) => {
+                    const next = 105 - Number(event.target.value);
+                    setThreshold(next);
+                    localStorage.setItem(
+                      "eyeguard-blink-threshold",
+                      String(next),
+                    );
+                  }}
+                />
+                <div className="flex justify-between text-xs text-slate-400">
+                  <span>Less sensitive</span>
+                  <span>More sensitive</span>
+                </div>
+                <button
+                  type="button"
+                  className="mt-2 text-blue-300 underline"
+                  onClick={() => {
+                    setThreshold(55);
+                    localStorage.removeItem("eyeguard-blink-threshold");
+                  }}
+                >
+                  Reset sensitivity
+                </button>
+              </div>
+            </details>
+          )}
           {blink.error && (
             <p role="alert" className="mt-3 text-sm text-red-400">
               {blink.error}
