@@ -4,7 +4,7 @@ export const DEFAULT_HORIZONTAL_FOV = 70;
 // Numerical bounds, not a validated camera operating range or health guidance.
 export const MIN_DISTANCE_CM = 5;
 export const MAX_DISTANCE_CM = 150;
-export type DistanceReading = { cm: number | null; message: string; reason?: "blink"; cornerSpan?: number };
+export type DistanceReading = { cm: number | null; estimateCm?: number; message: string; reason?: "blink"; cornerSpan?: number };
 type Point = { x: number; y: number };
 type Input = {
   face?: Point[]; matrix?: number[]; width: number; height: number;
@@ -155,6 +155,6 @@ export class DistanceSmoother {
     if (this.displayed === null || this.displayStep !== step || Math.abs(median - this.displayed) >= step * 0.7)
       this.displayed = Math.round(median / step) * step;
     this.displayStep = step;
-    return { cm: this.displayed, message: reading.message };
+    return { cm: this.displayed, estimateCm: median, message: reading.message };
   }
 }

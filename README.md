@@ -50,8 +50,7 @@ export default function ViewingDistance({
         <p>
           Face forward with both eyes clearly visible. The last reading stays
           briefly during a blink. Turning away or losing tracking hides it.
-          Glasses, lighting, zoom and camera cropping can affect the result. No
-          distance reminders are sent.
+          Glasses, lighting, zoom and camera cropping can affect the result.
         </p>
         <p>
           At close range, keep your whole face and both eyes in frame. If the
@@ -95,3 +94,14 @@ size. When corners are cropped, usable irises can still give a labelled
 iris-only estimate. The reference stays in memory and resets on camera or
 lens-setting changes, prolonged tracking loss or frame interruption.
 Initial iris measurements and the assumed camera angle still affect accuracy.
+
+### Optional distance reminders
+
+Enable reminders under Camera distance. The adjustable defaults are below
+40 cm for 30 tracked seconds or below 25 cm for 15 tracked seconds. Both
+share a 15-minute cooldown saved locally after dispatch. Test notification
+bypasses the cooldown without starting it. Brief tracking gaps pause timing.
+Gaps over two seconds, stopped frames, idle time and calibration reset it.
+The camera estimate is approximate
+and the limits are preferences. Desktop reminders use the existing gentle
+overlay. With desktop delivery disabled, reminders appear inside EyeGuard.

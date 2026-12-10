@@ -1,5 +1,7 @@
 import { DEFAULT_HORIZONTAL_FOV, DistanceChecks, DistanceSmoother, estimateDistance, type DistanceReading } from "../lib/viewingDistance";
 import { historyStore } from "../lib/blinkHistory";
+import { DistanceTimer, distanceMessage, lastKey, type DistanceOptions } from "../lib/distanceReminder";
+import { notify } from "../lib/notify";
 import { watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
@@ -18,10 +20,16 @@ export function useBlinkMonitor(
   threshold: number,
   userActive: boolean,
   distanceFov = DEFAULT_HORIZONTAL_FOV,
+  options: DistanceOptions,
+  desktop: boolean,
 ) {
+  const preferences = useRef({ options, desktop });
+  preferences.current = { options, desktop };
+  const lastAlert = useRef(0);
   const fovRef = useRef(distanceFov);
   fovRef.current = distanceFov;
   const [metrics, setMetrics] = useState(INITIAL);
+  const [distanceStatus, setDistanceStatus] = useState("");
   const calibration = useRef(new BlinkCalibration());
   const counterRef = useRef<BlinkCounter | null>(null);
   const [setup, setSetup] = useState({ active: false, calibrated: false, message: "" });
@@ -57,12 +65,20 @@ export function useBlinkMonitor(
     const windowStats = new BlinkWindow();
     const lighting = createLightAdjuster();
     const distanceFilter = new DistanceSmoother();
+    const timer = new DistanceTimer();
+    let sending = false;
+    setDistanceStatus("Waiting for camera frames.");
+    try {
+      lastAlert.current = Number(localStorage.getItem(lastKey)) || lastAlert.current;
+    } catch { /* Keep the in-memory cooldown. */ }
     const distanceChecks = new DistanceChecks();
     let distanceIssues: string[] = [];
     let distance = NO_DISTANCE;
     let previousFov = fovRef.current;
     let previousSize = "";
     function clearDistance(message = "Waiting for camera frames") {
+      timer.reset();
+      setDistanceStatus(message);
       distanceFilter.reset();
       distanceChecks.reset();
       distanceIssues = [message];
@@ -169,7 +185,7 @@ export function useBlinkMonitor(
           // on the app clock so time away from the camera still expires.
           const usable = !!face && left !== null && right !== null && !light.tooDark;
           const frameSize = `${width}x${height}`;
-          if (previousFov !== fovRef.current || previousSize !== frameSize) { distanceFilter.reset(); distanceChecks.reset(); }
+          if (previousFov !== fovRef.current || previousSize !== frameSize) clearDistance();
           previousFov = fovRef.current;
           previousSize = frameSize;
           const rawDistance = estimateDistance({
@@ -179,6 +195,23 @@ export function useBlinkMonitor(
           distanceIssues = distanceChecks.update(rawDistance, now);
           distance = distanceFilter.update(rawDistance, now);
           const learning = calibration.current.active;
+          const prefs = preferences.current;
+          const wallTime = Date.now();
+          if (learning || !activeRef.current) timer.reset();
+          else if (timer.update(distance.estimateCm, prefs.options, now, wallTime, lastAlert.current) && !sending) {
+            sending = true;
+            void notify(distanceMessage, () => !cancelled && activeRef.current && !calibration.current.active &&
+              preferences.current.options === prefs.options && performance.now() - lastInference < 750 &&
+              (distance.estimateCm ?? Infinity) < prefs.options.near, prefs.desktop, () => {
+                lastAlert.current = Date.now();
+                try {
+                  localStorage.setItem(lastKey, String(lastAlert.current));
+                } catch { /* Keep the in-memory cooldown. */ }
+              }).finally(() => { sending = false; });
+          }
+          if (prefs.options.enabled) setDistanceStatus(learning ? "Paused during calibration."
+            : !activeRef.current ? "Paused while idle. Move the mouse to resume."
+            : timer.status(wallTime, lastAlert.current));
           if (learning) {
             calibration.current.collect(now, usable ? [left, right] : null);
             syncSetup();
@@ -272,5 +305,5 @@ export function useBlinkMonitor(
     };
   }, [active, videoRef, canvasRef]);
 
-  return { ...metrics, setup, configure, readTotal: () => counterRef.current?.total ?? 0 };
+  return { ...metrics, distanceStatus, setup, configure, readTotal: () => counterRef.current?.total ?? 0 };
 }

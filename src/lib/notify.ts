@@ -9,7 +9,7 @@ export type Nudge = {
   position?: { x: number; y: number };
 };
 
-export async function notify(message: Nudge, enabled: () => boolean, desktop = true) {
+export async function notify(message: Nudge, enabled: () => boolean, desktop = true, onSent?: () => void) {
   if (!enabled()) return "";
   if (desktop && isTauri()) {
     try {
@@ -25,12 +25,16 @@ export async function notify(message: Nudge, enabled: () => boolean, desktop = t
             y: Math.round(position.y + size.height - 124 * scale),
           },
         });
+        onSent?.();
         return "";
       }
     } catch (error) {
       console.warn("Using the in-app reminder", error);
     }
   }
-  if (enabled()) window.dispatchEvent(new CustomEvent("gentle-reminder", { detail: message }));
+  if (enabled()) {
+    window.dispatchEvent(new CustomEvent("gentle-reminder", { detail: message }));
+    onSent?.();
+  }
   return desktop && isTauri() ? "Showing inside EyeGuard. Restart the desktop app for floating reminders." : "";
 }

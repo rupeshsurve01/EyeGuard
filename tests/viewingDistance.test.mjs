@@ -169,38 +169,63 @@ test("close-range precision tracks movement and restores normal display steps fa
   }
 });
 
-test('looking down at the screen still estimates distance while sideways and extreme tilt remain rejected', () => {
+test("looking down at the screen still estimates distance while sideways and extreme tilt remain rejected", () => {
   for (const degrees of [25, 30, 40]) {
-    const a = degrees * Math.PI/180, c = Math.cos(a), s = Math.sin(a);
-    const pose = [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1];
-    const reading = estimateDistance({...input(12),matrix:pose});
-    assert.ok(reading.cm !== null && Math.abs(reading.cm-12)<1e-8);
-    const yaw = [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1];
-    assert.equal(estimateDistance({...input(12),matrix:yaw}).cm,null);
+    const a = (degrees * Math.PI) / 180,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    const pose = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1];
+    const reading = estimateDistance({ ...input(12), matrix: pose });
+    assert.ok(reading.cm !== null && Math.abs(reading.cm - 12) < 1e-8);
+    const yaw = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+    assert.equal(estimateDistance({ ...input(12), matrix: yaw }).cm, null);
   }
-  const a = Math.PI/3, c = Math.cos(a), s = Math.sin(a);
-  assert.equal(estimateDistance({...input(12),matrix:[1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1]}).cm,null);
+  const a = Math.PI / 3,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  assert.equal(
+    estimateDistance({
+      ...input(12),
+      matrix: [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1],
+    }).cm,
+    null,
+  );
 });
-test('a short blink during initial stabilisation does not repeatedly restart the estimate', () => {
+test("a short blink during initial stabilisation does not repeatedly restart the estimate", () => {
   const s = new DistanceSmoother();
-  const good = {cm:12,message:'estimate'};
-  s.update(good,0);
-  s.update(good,100);
-  assert.equal(s.update({cm:null,message:'blink',reason:'blink'},150).cm,null);
-  assert.equal(s.update(good,250).cm,12);
+  const good = { cm: 12, message: "estimate" };
+  s.update(good, 0);
+  s.update(good, 100);
+  assert.equal(
+    s.update({ cm: null, message: "blink", reason: "blink" }, 150).cm,
+    null,
+  );
+  assert.equal(s.update(good, 250).cm, 12);
 });
-test('recent checks retain transient explanations and expire without storing image data', () => {
+test("recent checks retain transient explanations and expire without storing image data", () => {
   const checks = new DistanceChecks();
-  checks.update({cm:null,message:'Face lost'},0);
-  checks.update({cm:null,message:'Turn toward camera'},100);
-  checks.update({cm:null,message:'Turn toward camera'},200);
-  assert.deepEqual(checks.update({cm:12,message:'estimate'},300),['Turn toward camera','Face lost']);
-  assert.deepEqual(checks.update({cm:12,message:'estimate'},5300),[]);
+  checks.update({ cm: null, message: "Face lost" }, 0);
+  checks.update({ cm: null, message: "Turn toward camera" }, 100);
+  checks.update({ cm: null, message: "Turn toward camera" }, 200);
+  assert.deepEqual(checks.update({ cm: 12, message: "estimate" }, 300), [
+    "Turn toward camera",
+    "Face lost",
+  ]);
+  assert.deepEqual(checks.update({ cm: 12, message: "estimate" }, 5300), []);
 });
-test('dark frames are distinguished from missing face and missing eye scores', () => {
-  assert.match(estimateDistance({...input(12),usable:false,tooDark:true}).message,/Too dark/);
-  assert.match(estimateDistance({...input(12),face:undefined}).message,/Face tracking lost/);
-  assert.match(estimateDistance({...input(12),left:null}).message,/eye tracking/);
+test("dark frames are distinguished from missing face and missing eye scores", () => {
+  assert.match(
+    estimateDistance({ ...input(12), usable: false, tooDark: true }).message,
+    /Too dark/,
+  );
+  assert.match(
+    estimateDistance({ ...input(12), face: undefined }).message,
+    /Face tracking lost/,
+  );
+  assert.match(
+    estimateDistance({ ...input(12), left: null }).message,
+    /eye tracking/,
+  );
 });
 
 test("changing apparent iris width while sitting still does not imitate head movement", () => {
@@ -228,14 +253,15 @@ test("changing apparent iris width while sitting still does not imitate head mov
 
 test("brief tracking loss hides distance but preserves scale, prolonged loss relearns it", () => {
   const filter = new DistanceSmoother();
-  const read = (cm, t) => filter.update({cm, cornerSpan: 200, message: "test"}, t).cm;
-  for (let t=0;t<=1000;t+=100) read(60,t);
-  assert.equal(read(null,1100),null);
-  for (let t=1200;t<=2100;t+=100) read(40,t);
-  assert.equal(read(40,2200),60);
-  for (let t=2300;t<=5000;t+=100) read(null,t);
-  for (let t=5100;t<=6100;t+=100) read(40,t);
-  assert.equal(read(40,6200),40);
+  const read = (cm, t) =>
+    filter.update({ cm, cornerSpan: 200, message: "test" }, t).cm;
+  for (let t = 0; t <= 1000; t += 100) read(60, t);
+  assert.equal(read(null, 1100), null);
+  for (let t = 1200; t <= 2100; t += 100) read(40, t);
+  assert.equal(read(40, 2200), 60);
+  for (let t = 2300; t <= 5000; t += 100) read(null, t);
+  for (let t = 5100; t <= 6100; t += 100) read(40, t);
+  assert.equal(read(40, 6200), 40);
 });
 
 test("cropped outer corners retain a clearly labelled iris-only estimate", () => {

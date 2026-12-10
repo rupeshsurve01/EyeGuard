@@ -1,4 +1,5 @@
 import ViewingDistance from "./ViewingDistance";
+import { loadOptions, settingsKey } from "../lib/distanceReminder";
 import { DEFAULT_HORIZONTAL_FOV } from "../lib/viewingDistance";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -65,6 +66,7 @@ export default function CameraPreview({
     const saved = Number(localStorage.getItem("eyeguard-blink-threshold"));
     return saved >= 25 && saved <= 80 ? saved : 55;
   });
+  const [distanceOptions, setDistanceOptions] = useState(loadOptions);
   const blink = useBlinkMonitor(
     videoRef,
     canvasRef,
@@ -72,6 +74,7 @@ export default function CameraPreview({
     threshold / 100,
     isActive,
     cameraFov ?? DEFAULT_HORIZONTAL_FOV,
+    distanceOptions, notificationsEnabled,
   );
 
   useEffect(() => {
@@ -313,6 +316,15 @@ export default function CameraPreview({
         </div>
       </div>
       <ViewingDistance
+        reminderStatus={blink.distanceStatus}
+        desktop={notificationsEnabled}
+        options={distanceOptions}
+        onOptions={next => {
+          setDistanceOptions(next);
+          try {
+            localStorage.setItem(settingsKey, JSON.stringify(next));
+          } catch { console.warn("Distance preferences apply to this session only."); }
+        }}
         checks={blink.distanceChecks} reading={blink.distance}
         live={status === "live" && !blink.error}
         fov={cameraFov}
