@@ -1,5 +1,5 @@
 import { DEFAULT_HORIZONTAL_FOV, DistanceChecks, DistanceSmoother, estimateDistance, type DistanceReading } from "../lib/viewingDistance";
-import { historyStore } from "../lib/blinkHistory";
+import { DistanceSession, historyStore } from "../lib/blinkHistory";
 import { DistanceTimer, distanceMessage, lastKey, type DistanceOptions } from "../lib/distanceReminder";
 import { notify } from "../lib/notify";
 import { watchCamera } from "../lib/watchCamera";
@@ -65,6 +65,7 @@ export function useBlinkMonitor(
     const windowStats = new BlinkWindow();
     const lighting = createLightAdjuster();
     const distanceFilter = new DistanceSmoother();
+    const distanceSession = new DistanceSession();
     const timer = new DistanceTimer();
     let sending = false;
     setDistanceStatus("Waiting for camera frames.");
@@ -77,6 +78,7 @@ export function useBlinkMonitor(
     let previousFov = fovRef.current;
     let previousSize = "";
     function clearDistance(message = "Waiting for camera frames") {
+      distanceSession.reset();
       timer.reset();
       setDistanceStatus(message);
       distanceFilter.reset();
@@ -197,6 +199,8 @@ export function useBlinkMonitor(
           const learning = calibration.current.active;
           const prefs = preferences.current;
           const wallTime = Date.now();
+          distanceSession.sample(now, new Date(wallTime), distance.estimateCm,
+            activeRef.current && usable && !learning);
           if (learning || !activeRef.current) timer.reset();
           else if (timer.update(distance.estimateCm, prefs.options, now, wallTime, lastAlert.current) && !sending) {
             sending = true;

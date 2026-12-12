@@ -1,4 +1,32 @@
-export type Day = { blinks: number; ms: number };
+export type DistanceTotals = { ms: number; closeMs: number };
+export type Day = { blinks: number; ms: number; distance?: DistanceTotals };
+export const CLOSE_CM = 40;
+
+export function closePercent(distance?: DistanceTotals) {
+  return distance?.ms ? (distance.closeMs / distance.ms) * 100 : null;
+}
+
+export function formatPercent(value: number) {
+  if (value > 0 && value < 1) return "<1%";
+  if (value > 99 && value < 100) return ">99%";
+  return Math.round(value) + "%";
+}
+
+export function duration(ms: number) {
+  if (ms > 0 && ms < 1000) return "<1s";
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return seconds + "s";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + "m " + seconds % 60 + "s";
+  return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+}
+
+export function distanceTotal(days: Day[]): DistanceTotals {
+  return days.reduce((sum, day) => ({
+    ms: sum.ms + (day.distance?.ms ?? 0),
+    closeMs: sum.closeMs + (day.distance?.closeMs ?? 0),
+  }), { ms: 0, closeMs: 0 });
+}
 const prefix = "eyeguard-history-v1-";
 
 export function localDay(date: Date) {
@@ -24,12 +52,17 @@ export class BlinkHistory {
   get(key: string): Day {
     const cached = this.days.get(key);
     if (cached) return cached;
-    let day = { blinks: 0, ms: 0 };
+    let day: Day = { blinks: 0, ms: 0 };
     try {
       const saved = JSON.parse(localStorage.getItem(prefix + key) ?? "null");
       if (saved && Number.isSafeInteger(saved.blinks) && saved.blinks >= 0 &&
           Number.isFinite(saved.ms) && saved.ms >= 0) {
         day = { blinks: saved.blinks, ms: saved.ms };
+        const d = saved.distance;
+        if (d && Number.isFinite(d.ms) && d.ms > 0 && Number.isFinite(d.closeMs) &&
+            d.closeMs >= 0 && d.closeMs <= d.ms) {
+          day.distance = { ms: d.ms, closeMs: d.closeMs };
+        }
       }
     } catch {
       this.storageError = true;
@@ -39,17 +72,30 @@ export class BlinkHistory {
   }
 
   record(end: Date, ms: number, blinked: boolean) {
+    this.recordInterval(end, ms, blinked, (day, part) => { day.ms += part; });
+  }
+
+  recordDistance(end: Date, ms: number, close: boolean) {
+    this.recordInterval(end, ms, false, (day, part) => {
+      if (part <= 0) return;
+      const distance = day.distance ??= { ms: 0, closeMs: 0 };
+      distance.ms += part;
+      if (close) distance.closeMs += part;
+    });
+  }
+
+  private recordInterval(end: Date, ms: number, blinked: boolean, add: (day: Day, part: number) => void) {
     if (!(ms > 0 && ms <= 250)) return;
     const midnight = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
     const previous = Math.max(0, ms - (end.getTime() - midnight));
     if (previous > 0) {
       const yesterday = localDay(new Date(midnight - 1));
-      this.get(yesterday).ms += previous;
+      add(this.get(yesterday), previous);
       this.pending.add(yesterday);
     }
     const key = localDay(end);
     const today = this.get(key);
-    today.ms += ms - previous;
+    add(today, ms - previous);
     if (blinked) today.blinks++;
     this.pending.add(key);
     if (blinked || Math.abs(end.getTime() - this.lastSave) >= 1000) {
@@ -71,3 +117,27 @@ export class BlinkHistory {
 }
 
 export const historyStore = new BlinkHistory();
+
+// Only count intervals bounded by two fresh measurements in the same session.
+// A held number during a blink has no estimateCm, so it cannot add time.
+export class DistanceSession {
+  private previous = -Infinity;
+  private lastCm = 0;
+
+  reset() {
+    this.previous = -Infinity;
+  }
+
+  sample(now: number, end: Date, cm: number | undefined, active: boolean, store = historyStore) {
+    if (!active || cm === undefined || !Number.isFinite(cm) || cm <= 0) {
+      this.reset();
+      return;
+    }
+    const elapsed = now - this.previous;
+    if (elapsed > 0 && elapsed <= 250) {
+      store.recordDistance(end, elapsed, this.lastCm < CLOSE_CM);
+    }
+    this.previous = now;
+    this.lastCm = cm;
+  }
+}

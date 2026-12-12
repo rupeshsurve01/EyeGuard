@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { localDay, rate, type Day } from "../lib/blinkHistory";
+import { CLOSE_CM, closePercent, duration, formatPercent, localDay, rate, type Day } from "../lib/blinkHistory";
 
-const metrics = ["Blinks/min", "Total blinks", "Minutes tracked"] as const;
+const distanceMetric = `Time below ${CLOSE_CM} cm (%)` as const;
+const metrics = ["Blinks/min", "Total blinks", "Minutes tracked", distanceMetric] as const;
 type Metric = typeof metrics[number];
 
 function value(day: Day, metric: Metric) {
+  if (metric === distanceMetric) return closePercent(day.distance);
   if (metric === "Blinks/min") return rate(day);
   if (!day.ms && !day.blinks) return null;
   return metric === "Total blinks" ? day.blinks : day.ms / 60000;
@@ -14,7 +16,8 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
   const [metric, setMetric] = useState<Metric>("Blinks/min");
   const [selected, select] = useState(0);
   const values = days.map(day => value(day, metric));
-  const peak = Math.max(1, ...values.map(n => n ?? 0));
+  const showDistance = metric === distanceMetric;
+  const peak = showDistance ? 100 : Math.max(1, ...values.map(n => n ?? 0));
   const day = days[selected];
   const format = (n: number | null) => n === null ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
@@ -38,9 +41,9 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
               onClick={() => select(i)}
               className={"rounded-lg px-1 py-2 text-xs tabular-nums hover:bg-slate-800 focus-visible:outline-teal-300 " +
                 (selected === i ? "bg-teal-400/10 text-teal-200" : "text-slate-300")}>
-              <span>{format(n)}</span>
+              <span>{showDistance && n !== null ? formatPercent(n) : format(n)}</span>
               <span className="mt-2 flex h-32 items-end justify-center border-b border-slate-700">
-                {n !== null && <span className="w-1/2 max-w-12 rounded-t bg-teal-400"
+                {n !== null && n > 0 && <span className={"w-1/2 max-w-12 rounded-t " + (showDistance ? "bg-[#d97d39]" : "bg-teal-400")}
                   style={{ height: Math.max(1, n / peak * 100) + "%" }} />}
               </span>
               <span className="mt-2 block">{date}</span>
@@ -48,12 +51,16 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
           );
         }).reverse()}
       </div>
-      <p className="mt-4 text-sm text-slate-200">
+      {showDistance ? <p className="mt-4 text-sm text-slate-200">
+        {day.date.toLocaleDateString()} · {day.distance
+          ? `${duration(day.distance.closeMs)} below ${CLOSE_CM} cm out of ${duration(day.distance.ms)} measured`
+          : "No distance readings"}
+      </p> : <p className="mt-4 text-sm text-slate-200">
         {day.date.toLocaleDateString()} · {day.ms || day.blinks
           ? day.blinks.toLocaleString() + " blinks in " + format(day.ms / 60000) + " tracked minutes"
           : "No tracking recorded"}
         {rate(day) !== null && " · " + format(rate(day)) + " blinks/min"}
-      </p>
+      </p>}
       <p className="mt-1 text-xs text-slate-400">Select a day for details. A dash means insufficient data. Rates need one tracked minute.</p>
     </div>
   );

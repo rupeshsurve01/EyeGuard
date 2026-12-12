@@ -1,13 +1,41 @@
 import BlinkTrends from "../components/BlinkTrends";
 import { useEffect, useState } from "react";
-import { historyStore, localDay, rate, shiftDay, type Day } from "../lib/blinkHistory";
+import {
+  CLOSE_CM, closePercent, distanceTotal, duration, formatPercent, historyStore,
+  localDay, rate, shiftDay, type Day, type DistanceTotals,
+} from "../lib/blinkHistory";
 
-function duration(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return seconds + "s";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return minutes + "m " + seconds % 60 + "s";
-  return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+function closeTime(distance?: DistanceTotals) {
+  return distance?.ms ? duration(distance.closeMs) : "—";
+}
+
+function DistanceSummary({ distance }: { distance?: DistanceTotals }) {
+  const percent = closePercent(distance);
+  return (
+    <section aria-labelledby="distance-summary" className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <h2 id="distance-summary" className="text-lg font-semibold">Camera distance today</h2>
+      {percent === null || !distance ? (
+        <p className="mt-2 text-sm text-slate-400">
+          No distance readings yet. Start the camera and keep both eyes visible to begin.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+            <p><strong className="text-2xl font-semibold">{closeTime(distance)}</strong> below {CLOSE_CM} cm</p>
+            <p className="text-sm text-slate-300">
+              {formatPercent(percent)} of {duration(distance.ms)} measured
+            </p>
+          </div>
+          <div aria-hidden="true" className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-800">
+            <div className="h-full bg-[#d97d39]" style={{ width: percent + "%" }} />
+          </div>
+        </>
+      )}
+      <p className="mt-3 text-xs leading-5 text-slate-400">
+        Only active time with a clear camera estimate counts. The {CLOSE_CM} cm cutoff stays the same when you change reminder limits.
+      </p>
+    </section>
+  );
 }
 
 const label = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -32,6 +60,7 @@ export default function Statistics() {
     return { date, ...historyStore.get(localDay(date)) };
   });
   const peak = Math.max(1, ...days.map(day => day.blinks));
+  const weekDistance = distanceTotal(days);
   const total = days.reduce((sum, day) => ({
     ms: sum.ms + day.ms, blinks: sum.blinks + day.blinks,
   }), { ms: 0, blinks: 0 });
@@ -40,7 +69,7 @@ export default function Statistics() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <p className="text-sm font-medium text-teal-300">Today · {label.format(now)}</p>
-        <h1 className="mt-1 text-3xl font-bold">Blink history</h1>
+        <h1 className="mt-1 text-3xl font-bold">Blink and distance history</h1>
         <p className="mt-2 text-sm text-slate-400">Daily totals include all camera sessions with reliable tracking.</p>
       </div>
       {historyStore.storageError && <p role="alert" className="text-amber-300">
@@ -49,7 +78,7 @@ export default function Statistics() {
       <div className="grid gap-3 lg:grid-cols-3">
         {[
           ["Detected blinks", today.ms || today.blinks ? today.blinks.toLocaleString() : "—"],
-          ["Tracked time", duration(today.ms)],
+          ["Blink tracking time", duration(today.ms)],
           ["Average blinks/min", average(today)],
         ].map(([name, value]) => (
           <div key={name} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
@@ -58,6 +87,7 @@ export default function Statistics() {
           </div>
         ))}
       </div>
+      <DistanceSummary distance={today.distance} />
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -71,13 +101,14 @@ export default function Statistics() {
           </div>
         </div>
         <BlinkTrends days={days} />
-        {!total.ms && <p className="mt-5 rounded-lg bg-slate-800 p-3 text-sm text-slate-300">
+        {!total.ms && !weekDistance.ms && <p className="mt-5 rounded-lg bg-slate-800 p-3 text-sm text-slate-300">
           {offset ? "No tracking recorded during these dates." : "Start the camera in the sidebar. Your first tracked session will appear here automatically."}
         </p>}
         <div className="overflow-x-auto">
-          <table className="mt-5 w-full min-w-[390px] text-right text-sm tabular-nums">
+          <table className="mt-5 w-full min-w-[655px] text-right text-sm tabular-nums">
             <thead className="text-slate-400"><tr>
-              <th className="py-3 text-left">Day</th><th>Blinks</th><th>Tracked</th><th>Blinks/min</th>
+              <th className="py-3 text-left">Day</th><th>Blinks</th><th>Blink tracking</th><th>Blinks/min</th>
+              <th>Distance tracking</th><th>Below {CLOSE_CM} cm</th>
             </tr></thead>
             <tbody>
               {days.map(day => (
@@ -85,7 +116,7 @@ export default function Statistics() {
                   <th scope="row" className="py-4 text-left font-medium">
                     {localDay(day.date) === localDay(now) ? "Today" : weekday.format(day.date)}
                   </th>
-                  <td className="w-[35%]">
+                  <td className="w-[20%]">
                     <div className="flex items-center gap-2">
                       <div aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
                         <div className="h-full rounded-full bg-teal-400" style={{ width: 100 * day.blinks / peak + "%" }} />
@@ -94,6 +125,8 @@ export default function Statistics() {
                     </div>
                   </td>
                   <td>{day.ms ? duration(day.ms) : "—"}</td><td>{average(day)}</td>
+                  <td>{day.distance ? duration(day.distance.ms) : "—"}</td>
+                  <td>{closeTime(day.distance)}</td>
                 </tr>
               ))}
             </tbody>
@@ -101,12 +134,14 @@ export default function Statistics() {
               <th className="pt-4 text-left">7 days</th>
               <td className="pt-4">{total.ms ? total.blinks.toLocaleString() : "—"}</td>
               <td className="pt-4">{duration(total.ms)}</td><td className="pt-4">{average(total)}</td>
+              <td className="pt-4">{weekDistance.ms ? duration(weekDistance.ms) : "—"}</td>
+              <td className="pt-4">{closeTime(weekDistance)}</td>
             </tr></tfoot>
           </table>
         </div>
         <p className="mt-5 text-xs leading-5 text-slate-400">
-          Rates appear after one tracked minute and use total blinks divided by tracked minutes.
-          Idle time, calibration and unreliable frames are excluded. The live session counter can therefore be higher.
+          Blink and distance tracking can cover different amounts of time. A dash means no usable data.
+          Distance uses the estimate before rounding. Idle time and calibration are excluded.
         </p>
       </section>
       <p className="text-sm text-slate-400">History stays on this device. EyeGuard saves daily counts and tracked time only. No images or video are saved.</p>
