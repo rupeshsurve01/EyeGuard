@@ -12,9 +12,36 @@ const { outputText } = ts.transpileModule(source, {
     module: ts.ModuleKind.ES2020,
   },
 });
-const { estimateDistance, DistanceSmoother, DistanceChecks } = await import(
+const {
+  estimateDistance,
+  DistanceSmoother,
+  DistanceChecks,
+  distanceIndicator,
+} = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
+test("distance guide covers the whole display range with exact boundary labels", () => {
+  for (const [values, label] of [
+    [[5, 20, 24], "Very close"],
+    [[25, 35, 39], "Too close"],
+    [[40, 45, 49], "Slightly close"],
+    [[50, 60, 70], "Recommended range"],
+    [[71, 85, 100], "Generally acceptable"],
+    [[101, 150], "Beyond the guide"],
+  ]) {
+    for (const cm of values) {
+      const indicator = distanceIndicator(cm);
+      assert.equal(indicator.label, label);
+      assert.equal(indicator.position, (cm / 150) * 100);
+    }
+  }
+});
+
+test("no marker for missing or unusable distances", () => {
+  for (const cm of [null, undefined, NaN, Infinity, 0, 4, 151])
+    assert.equal(distanceIndicator(cm), null);
+});
+
 function input(cm = 60, width = 1280, height = 720) {
   const diameter =
     ((width / (2 * Math.tan((70 * Math.PI) / 360))) * 1.17) / cm / width;

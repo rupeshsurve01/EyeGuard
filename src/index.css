@@ -495,12 +495,97 @@
 .distance-heading p {
   margin: 4px 0 0;
 }
-.distance-heading strong {
+.distance-card [data-tone="red"] {
+  --band: #d85952;
+  --text: #a62929;
+}
+.distance-card [data-tone="orange"] {
+  --band: #e98b45;
+  --text: #974009;
+}
+.distance-card [data-tone="yellow"] {
+  --band: #e5bc45;
+  --text: #795a06;
+}
+.distance-card [data-tone="green"] {
+  --band: #21815f;
+  --text: #136444;
+}
+.distance-card [data-tone="mint"] {
+  --band: #79b79a;
+  --text: #27624e;
+}
+.distance-card [data-tone="neutral"] {
+  --band: #cbd7d1;
+  --text: #52665d;
+}
+.distance-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.distance-value strong {
   font:
     500 30px/1.2 Georgia,
     serif;
   white-space: nowrap;
-  color: #174d45;
+  font-variant-numeric: tabular-nums;
+}
+.distance-scale {
+  position: relative;
+  margin: 20px 4px 0;
+}
+.distance-track {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--line);
+}
+.distance-track span {
+  position: absolute;
+  inset: 0;
+  background: var(--band);
+}
+.distance-marker {
+  position: absolute;
+  top: 4px;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border: 3px solid white;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow:
+    0 0 0 1px #143c3e66,
+    0 2px 5px #143c3e33;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .distance-marker {
+    transition: left 200ms ease-out;
+  }
+}
+.distance-ticks {
+  position: relative;
+  height: 17px;
+  margin-top: 7px;
+  font-size: 11px;
+  color: #52665d;
+}
+.distance-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.distance-ticks span:first-child {
+  transform: none;
+}
+.distance-ticks span:last-child {
+  transform: translateX(-100%);
 }
 .distance-note {
   margin: 10px 0 0;

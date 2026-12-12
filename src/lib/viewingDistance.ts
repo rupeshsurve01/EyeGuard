@@ -4,6 +4,26 @@ export const DEFAULT_HORIZONTAL_FOV = 70;
 // Numerical bounds, not a validated camera operating range or health guidance.
 export const MIN_DISTANCE_CM = 5;
 export const MAX_DISTANCE_CM = 150;
+// Visual guide for the displayed estimate. Reminder limits are personalised separately.
+export const distanceBands = [
+  { start: 0, tone: "red", label: "Very close" },
+  { start: 25, tone: "orange", label: "Too close" },
+  { start: 40, tone: "yellow", label: "Slightly close" },
+  { start: 50, tone: "green", label: "Recommended range" },
+  { start: 70, exclusive: true, tone: "mint", label: "Generally acceptable" },
+  { start: 100, exclusive: true, tone: "neutral", label: "Beyond the guide" },
+] as const;
+
+export function distanceIndicator(cm: number | null) {
+  if (cm === null || !Number.isFinite(cm) || cm < MIN_DISTANCE_CM || cm > MAX_DISTANCE_CM)
+    return null;
+  let band: typeof distanceBands[number] = distanceBands[0];
+  for (const next of distanceBands) {
+    if (cm < next.start || ("exclusive" in next && cm === next.start)) break;
+    band = next;
+  }
+  return { ...band, cm, position: cm / MAX_DISTANCE_CM * 100 };
+}
 export type DistanceReading = { cm: number | null; estimateCm?: number; message: string; reason?: "blink"; cornerSpan?: number };
 type Point = { x: number; y: number };
 type Input = {
@@ -65,7 +85,7 @@ export class DistanceChecks {
       this.events.push({ at: now, message: reading.message });
     const counts = new Map<string, number>();
     for (const event of this.events) counts.set(event.message, (counts.get(event.message) ?? 0) + 1);
-    return [...counts].sort((a,b) => b[1]-a[1]).slice(0,3).map(([message]) => message);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([message]) => message);
   }
 }
 
@@ -129,7 +149,7 @@ export class DistanceSmoother {
         this.scaleSamples = this.scaleSamples.filter(s => now - s.at <= 1500);
         this.scaleSamples.push({ at: now, value: cm * span });
         if (this.scaleSamples.length >= 5 && now - this.scaleSamples[0].at >= 500) {
-          const values = this.scaleSamples.map(s => s.value).sort((a,b) => a-b);
+          const values = this.scaleSamples.map(s => s.value).sort((a, b) => a - b);
           this.scale = values[Math.floor(values.length / 2)];
           this.scaleSamples = [];
         }
