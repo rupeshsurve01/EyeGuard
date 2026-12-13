@@ -9,7 +9,7 @@ import { scoreBlink } from "../evals/blink/scoreBlink.ts";
 import { readEyes } from "../src/lib/blinkVision.ts";
 import { createSession, evaluateBlink, validateSettings } from "../evals/blink/evaluateBlink.ts";
 import { addBlink, findSample, newSample } from "../evals/blink/annotations.ts";
-import { replayPlan } from "../evals/runners/videoRunner.ts";
+import { frameTime, replayPlan, seekAdjacentFrame, stepFrame } from "../evals/runners/videoRunner.ts";
 
 // All timestamps and labels below are synthetic fixtures. No videos are loaded.
 const clip = {
@@ -237,6 +237,94 @@ test("replay planning handles fractional frame rates and invalid settings", () =
   assert.throws(() => replayPlan({ ...clip, fps: 0 }, 30000), /FPS/);
   assert.throws(() => validateSettings({ threshold: 0.15, toleranceMs: 100 }), /Threshold/);
   assert.throws(() => validateSettings({ threshold: 0.55, toleranceMs: NaN }), /tolerance/);
+});
+
+// Model a paused video where seeking within a frame returns the same timestamp.
+function pausedClip(stamps, durationMs, hint = 0, fps = 30) {
+  let positionMs = 0;
+  const time = () => stamps.findLast(t => t <= positionMs) ?? stamps[0];
+  return async direction => {
+    let seeks = 0;
+    const moved = await seekAdjacentFrame({ timeMs: time(), positionMs, durationMs: hint },
+      durationMs, fps, direction, async target => {
+        assert.ok(target >= 0 && target < durationMs);
+        assert.ok(++seeks < 40, "frame search must terminate");
+        positionMs = target;
+        return time();
+      });
+    return [moved, time()];
+  };
+}
+
+test("next frame escapes a held first image and finds adjacent frames in both directions", async () => {
+  const stamps = [0, 100, 133, 166, 240, 273, 306];
+  const step = pausedClip(stamps, 339, 33);
+  assert.deepEqual(await step(-1), [false, 0]);
+  for (const t of stamps.slice(1)) assert.deepEqual(await step(1), [true, t]);
+  assert.deepEqual(await step(1), [false, 306]);
+  for (const t of stamps.slice(0, -1).reverse()) assert.deepEqual(await step(-1), [true, t]);
+  assert.deepEqual(await step(-1), [false, 0]);
+});
+
+test("stepping handles missing durations, short frames and a nonzero first timestamp", async () => {
+  const step = pausedClip([70, 85, 100, 135], 170);
+  assert.deepEqual(await step(1), [true, 85]);
+  assert.deepEqual(await step(1), [true, 100]);
+  assert.deepEqual(await step(-1), [true, 85]);
+  assert.deepEqual(await step(-1), [true, 70]);
+  assert.deepEqual(await step(-1), [false, 70]);
+});
+
+test("a rounded duration hint cannot skip frames after a repeated timestamp", async () => {
+  const step = pausedClip([0, 33, 67, 100, 133, 167, 200], 233, 31);
+  for (const t of [33, 67, 100, 133, 167, 200]) assert.deepEqual(await step(1), [true, t]);
+});
+
+test("one-frame clips stop at either end and invalid FPS cannot start a seek", async () => {
+  const step = pausedClip([0], 5000);
+  assert.deepEqual(await step(1), [false, 0]);
+  assert.deepEqual(await step(-1), [false, 0]);
+  await assert.rejects(pausedClip([0], 100, 0, 0)(1), /FPS/);
+});
+
+test("a stale decoded timestamp uses the displayed frame for stepping and marking", async () => {
+  const savedWindow = globalThis.window;
+  const savedFrame = globalThis.VideoFrame;
+  globalThis.window = globalThis;
+  globalThis.VideoFrame = class {
+    timestamp = 0;
+    duration = 33333;
+    close() {}
+  };
+  class Player extends EventTarget {
+    duration = 1;
+    position = 0;
+    pause() { this.paused = true; }
+    get currentTime() { return this.position; }
+    set currentTime(time) {
+      this.position = time;
+      queueMicrotask(() => {
+        this.dispatchEvent(new Event("seeked"));
+        this.callback?.(0, { mediaTime: Math.floor(time * 30) / 30 });
+      });
+    }
+    requestVideoFrameCallback(callback) { this.callback = callback; return 1; }
+    cancelVideoFrameCallback() { this.callback = undefined; }
+  }
+  try {
+    const player = new Player();
+    const signal = new AbortController().signal;
+    for (const [direction, expected] of [[1, 33], [1, 67], [-1, 33], [-1, 0]]) {
+      assert.equal(await stepFrame(player, 30, direction, signal), true);
+      assert.equal(Math.round(frameTime(player)), expected);
+      assert.equal(player.callback, undefined);
+    }
+  } finally {
+    if (savedWindow === undefined) delete globalThis.window;
+    else globalThis.window = savedWindow;
+    if (savedFrame === undefined) delete globalThis.VideoFrame;
+    else globalThis.VideoFrame = savedFrame;
+  }
 });
 
 test("cancelled and unlabelled runs never open a recording or load MediaPipe", async () => {

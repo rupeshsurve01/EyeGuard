@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { addBlink, findSample, newSample } from "./blink/annotations.ts";
 import { evaluateBlink, validateSettings, type BlinkResult } from "./blink/evaluateBlink.ts";
 import { defaultToleranceMs } from "./config/thresholds.ts";
-import { frameTime, openClip, replayPlan, seek } from "./runners/videoRunner.ts";
+import { frameTime, openClip, replayPlan, seekPreview, stepFrame } from "./runners/videoRunner.ts";
 import { validateDataset, type Dataset, type Sample } from "./schemas/dataset.ts";
 import "./style.css";
 
@@ -65,6 +65,8 @@ function App() {
   const [result, setResult] = useState<BlinkResult>();
   const [loading, setLoading] = useState(false);
   const [seeking, setSeeking] = useState(false);
+  const [edge, setEdge] = useState("");
+  const navigation = useRef<(number | "previous" | "next")[]>([]);
 
   useEffect(() => {
     if (!file) return;
@@ -78,6 +80,7 @@ function App() {
     setTime(0);
     setStart(undefined);
     setMessage("");
+    setEdge("");
     setConfirmed(false);
     openClip(player.current!, file, controller.signal).then(opened => {
       close = opened.close;
@@ -86,7 +89,7 @@ function App() {
     }).catch(e => {
       if (!controller.signal.aborted) setMessage(e.message);
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => { controller.abort(); close?.(); };
+    return () => { controller.abort(); navigation.current.length = 0; close?.(); };
   }, [file]);
 
   function currentTime() {
@@ -98,17 +101,32 @@ function App() {
     setMessage("");
     setResult(undefined);
   }
-  async function jump(ms: number) {
-    if (!clip || !sample || seeking) return;
+  async function jump(destination: number | "previous" | "next") {
+    if (!clip || !sample || loading || run) return;
+    const queue = navigation.current;
+    queue.push(destination);
+    if (queue.length > 1) return;
     const video = player.current!;
+    const signal = new AbortController().signal;
     video.pause();
+    setEdge("");
+    setMessage("");
     setSeeking(true);
     try {
-      const target = Math.max(0, Math.min(ms + 400 / sample.fps, clip.durationMs - 0.1));
-      await seek(video, target, new AbortController().signal);
-      setTime(currentTime());
+      while (queue.length) {
+        const request = queue[0];
+        if (typeof request === "number") {
+          const target = Math.max(0, Math.min(clip.originMs + request + 0.5, clip.durationMs - 0.1));
+          await seekPreview(video, target, signal);
+        } else {
+          const moved = await stepFrame(video, sample.fps, request === "next" ? 1 : -1, signal);
+          if (!moved) setEdge(request === "next" ? "Last frame" : "First frame");
+        }
+        setTime(currentTime());
+        queue.shift();
+      }
     } catch (e) { setMessage((e as Error).message); }
-    finally { setSeeking(false); }
+    finally { queue.length = 0; setSeeking(false); }
   }
   function mark() {
     const video = player.current!;
@@ -162,6 +180,7 @@ function App() {
   }
 
   const busy = !!run || loading || seeking;
+  const canStep = !run && !loading && !!sample?.fps;
   const ready = confirmed && start === undefined && !busy;
   return <>
     <header><b>EyeGuard</b><span>Local evaluation</span></header>
@@ -185,14 +204,15 @@ function App() {
     </section>
     <div className="layout" hidden={!sample}>
       <section className="panel">
-        <video ref={player} controls={!run} muted playsInline onTimeUpdate={() => {
-          if (clip && player.current!.readyState >= 2) setTime(currentTime());
+        <video ref={player} controls={!run} muted playsInline onSeeking={() => setEdge("")} onPlay={() => setEdge("")} onTimeUpdate={() => {
+          if (clip && !seeking && player.current!.readyState >= 2) setTime(currentTime());
         }} />
         {sample && <>
           <div className="row">
-            <button disabled={busy || !sample.fps} onClick={() => jump(currentTime() - 1000 / sample.fps)}>Previous frame</button>
-            <strong>{time.toFixed(1)} ms</strong>
-            <button disabled={busy || !sample.fps} onClick={() => jump(currentTime() + 1000 / sample.fps)}>Next frame</button>
+            <button disabled={!canStep} onClick={() => jump("previous")}>Previous frame</button>
+            <strong aria-live="polite">{time.toFixed(1)} ms</strong>
+            <button disabled={!canStep} onClick={() => jump("next")}>Next frame</button>
+            <span role="status">{seeking ? "Seeking…" : edge}</span>
           </div>
           {!source && <>
             <p>Pause at the first closing frame. Mark it, then advance until both eyes reopen and mark again.</p>

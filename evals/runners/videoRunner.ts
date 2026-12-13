@@ -27,7 +27,13 @@ function frameInfo(video: HTMLVideoElement) {
   }
 }
 
+// Some hardware decoders keep returning the previous VideoFrame timestamp
+// after a paused seek. Keep the compositor's timestamp for that position only.
+const presented = new WeakMap<HTMLVideoElement, { position: number; timeMs: number }>();
+
 export function frameTime(video: HTMLVideoElement) {
+  const displayed = presented.get(video);
+  if (video.paused && displayed?.position === video.currentTime) return displayed.timeMs;
   return frameInfo(video).timeMs;
 }
 
@@ -35,6 +41,7 @@ export async function openClip(video: HTMLVideoElement, file: File, signal: Abor
   if (typeof VideoFrame === "undefined") throw new Error("Use a recent version of Edge or Chrome on localhost.");
   const url = URL.createObjectURL(file);
   const close = () => {
+    presented.delete(video);
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -60,6 +67,90 @@ export async function seek(video: HTMLVideoElement, timeMs: number, signal: Abor
   const done = waitFor(video, "seeked", signal);
   video.currentTime = timeMs / 1000;
   await done;
+}
+
+// Only interactive seeks use this check. Offline replay has no visible player.
+export async function seekPreview(video: HTMLVideoElement, positionMs: number, signal: AbortSignal) {
+  const before = frameInfo(video).timeMs;
+  const usingDisplay = presented.has(video);
+  presented.delete(video);
+  if (!video.requestVideoFrameCallback) {
+    await seek(video, positionMs, signal);
+    return frameTime(video);
+  }
+  let callback = 0;
+  let timer: number | undefined;
+  const displayTime = new Promise<number>(resolve => {
+    callback = video.requestVideoFrameCallback((_, frame) => resolve(frame.mediaTime * 1000));
+  });
+  try {
+    await seek(video, positionMs, signal);
+    const decoded = frameInfo(video).timeMs;
+    if (!usingDisplay && decoded !== before) return decoded;
+    // A real held frame may never be painted twice. Don't wait indefinitely.
+    const stamp = await Promise.race([displayTime, new Promise<number>(resolve => {
+      timer = window.setTimeout(() => resolve(decoded), 120);
+    })]);
+    signal.throwIfAborted();
+    if (stamp !== decoded) presented.set(video, { position: video.currentTime, timeMs: stamp });
+    return stamp;
+  } finally {
+    window.clearTimeout(timer);
+    video.cancelVideoFrameCallback(callback);
+  }
+}
+
+// A seek position can move while the decoded image stays the same. Use the
+// presentation timestamp to recognise a new frame, even across a long hold.
+export async function seekAdjacentFrame(
+  current: { timeMs: number; durationMs: number; positionMs: number },
+  durationMs: number, fps: number, direction: 1 | -1,
+  readAt: (positionMs: number) => Promise<number>,
+) {
+  if (!(fps >= 1 && fps <= 240)) throw new Error("Check the recording FPS (1–240).");
+  const nominal = 1000 / fps;
+  const end = Math.max(0, durationMs - 0.1);
+  const limit = direction === 1 ? end : 0;
+  const clamp = (ms: number) => Math.min(end, Math.max(0, ms));
+  const hint = Math.min(current.durationMs || nominal, nominal);
+  const boundary = current.timeMs + (direction === 1 ? hint : 0);
+  let near = clamp(current.positionMs);
+  let target = clamp(boundary + direction * 1.25);
+  let stride = 2;
+
+  // Seek just inside the neighbouring frame. If the duration hint is short,
+  // move the probe forward instead of requesting the very same time again.
+  while (near !== limit) {
+    if ((target - near) * direction <= 0) target = clamp(near + direction * stride);
+    const stamp = await readAt(target);
+    if ((stamp - current.timeMs) * direction > 0) {
+      // Normal constant-rate clips need just one seek. If we overshot, narrow
+      // the interval to the first timestamp change in the requested direction.
+      const onBoundary = Math.abs(target - boundary) <= 1.5;
+      if (onBoundary && (direction === -1 || (current.durationMs > 0 &&
+          Math.abs(stamp - boundary) <= 1.5))) return true;
+      let far = target;
+      let last = target;
+      while (Math.abs(far - near) > 1) {
+        last = (near + far) / 2;
+        if (((await readAt(last)) - current.timeMs) * direction > 0) far = last;
+        else near = last;
+      }
+      if (last !== far) await readAt(far);
+      return true;
+    }
+    near = target;
+    stride *= 2;
+  }
+  return false;
+}
+
+export async function stepFrame(video: HTMLVideoElement, fps: number, direction: 1 | -1, signal: AbortSignal) {
+  video.pause();
+  if (video.seeking) await waitFor(video, "seeked", signal);
+  const current = { timeMs: frameTime(video), durationMs: frameInfo(video).durationMs, positionMs: video.currentTime * 1000 };
+  return seekAdjacentFrame(current, video.duration * 1000, fps, direction,
+    position => seekPreview(video, position, signal));
 }
 
 export function replayPlan(sample: Pick<Sample, "durationMs" | "fps">, durationMs: number) {
