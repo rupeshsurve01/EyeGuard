@@ -6,6 +6,10 @@ import { assess, targets } from "../evals/config/thresholds.ts";
 import { classification, errorStats } from "../evals/metrics/scores.ts";
 import { matchEvents } from "../evals/metrics/eventMatching.ts";
 import { scoreBlink } from "../evals/blink/scoreBlink.ts";
+import { readEyes } from "../src/lib/blinkVision.ts";
+import { createSession, evaluateBlink, validateSettings } from "../evals/blink/evaluateBlink.ts";
+import { addBlink, findSample, newSample } from "../evals/blink/annotations.ts";
+import { replayPlan } from "../evals/runners/videoRunner.ts";
 
 // All timestamps and labels below are synthetic fixtures. No videos are loaded.
 const clip = {
@@ -156,4 +160,89 @@ test("production BlinkCounter increments map to reopening timestamps on syntheti
   }
   assert.deepEqual(detected, [1000, 2000]);
   assert.equal(scoreBlink(clip, detected, 0).tp, 2);
+});
+
+// Simulate only the model output. Scoring, search and detection run their real code.
+function infer(value, tooDark = false) {
+  return () => {
+    const result = {
+      faceLandmarks: value === null ? [] : [[]],
+      faceBlendshapes: [{ categories: [
+        { categoryName: "eyeBlinkRight", score: value },
+        { categoryName: "other", score: 1 },
+        { categoryName: "eyeBlinkLeft", score: value },
+      ] }],
+    };
+    return { ...readEyes(result, 640, 480, tooDark), tooDark };
+  };
+}
+
+test("replay counts a fast blink on the video clock and isolates clips", () => {
+  const session = createSession(0.55);
+  session.process(967, infer(0));
+  session.process(983, infer(0.9));
+  session.process(1000, infer(0));
+  session.process(1983, infer(0.9));
+  session.process(2000, infer(0));
+  const { detectedMs } = session.snapshot();
+  assert.deepEqual(detectedMs, [1000]);
+  assert.deepEqual(scoreBlink(clip, detectedMs).missedMs, [2000]);
+  assert.deepEqual(createSession(0.55).snapshot().detectedMs, []);
+});
+
+test("replay rejects closures interrupted by darkness, loss of tracking or a missing eye score", () => {
+  for (const interrupted of [infer(1, true), infer(null), infer(undefined)]) {
+    const session = createSession(0.55);
+    session.process(0, infer(0));
+    session.process(35, infer(1));
+    session.process(70, interrupted);
+    session.process(110, infer(0));
+    assert.deepEqual(session.snapshot().detectedMs, []);
+    assert.equal(session.snapshot().tracked, 3);
+  }
+});
+
+test("face search skips unnecessary inference then resumes for the next blink", () => {
+  const session = createSession(0.55);
+  session.process(0, infer(null));
+  session.process(1990, infer(null));
+  session.process(2000, () => assert.fail("Should skip this frame"));
+  session.process(2190, infer(0));
+  session.process(2223, infer(0.9));
+  session.process(2256, infer(0));
+  assert.deepEqual(session.snapshot(), { calls: 5, tracked: 3, dark: 0, detectedMs: [2256] });
+});
+
+test("manual labels can be added out of order but cannot overlap", () => {
+  const marks = addBlink([clip.blinks[1]], 900, 1000);
+  assert.deepEqual(marks, clip.blinks);
+  assert.throws(() => addBlink(marks, 800, 901), /overlap/);
+  assert.throws(() => addBlink(marks, 800, 800), /forward/);
+});
+
+test("manifest selection requires a unique filename, correct duration and a reviewed clip", () => {
+  const labels = dataset(clip, calibration);
+  assert.equal(findSample(labels, "fixture.mp4", 30000).sample.id, clip.id);
+  assert.throws(() => findSample(labels, "cal.mp4", 30000), /reviewed/);
+  assert.throws(() => findSample(labels, "missing.mp4", 30000), /matching/);
+  assert.throws(() => findSample(labels, "fixture.mp4", 31000), /Duration/);
+  const ambiguous = dataset(clip, { ...clip, id: "other", video: "other/fixture.mp4" });
+  assert.throws(() => findSample(ambiguous, "fixture.mp4", 30000), /matching/);
+  const created = newSample("test.mp4", 1234);
+  assert.deepEqual(findSample(dataset(created), "test.mp4", 1234).sample, created);
+});
+
+test("replay planning handles fractional frame rates and invalid settings", () => {
+  assert.equal(replayPlan(clip, 30000).slots, 899);
+  assert.throws(() => replayPlan({ ...clip, fps: 0 }, 30000), /FPS/);
+  assert.throws(() => validateSettings({ threshold: 0.15, toleranceMs: 100 }), /Threshold/);
+  assert.throws(() => validateSettings({ threshold: 0.55, toleranceMs: NaN }), /tolerance/);
+});
+
+test("cancelled and unlabelled runs never open a recording or load MediaPipe", async () => {
+  const controller = new AbortController();
+  const settings = { threshold: 0.55, toleranceMs: 150 };
+  await assert.rejects(evaluateBlink(null, calibration, settings, controller.signal, () => {}), /labels/);
+  controller.abort();
+  await assert.rejects(evaluateBlink(null, clip, settings, controller.signal, () => {}), { name: "AbortError" });
 });

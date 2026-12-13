@@ -1,7 +1,51 @@
 # EyeGuard evaluation
 
-Phase 2 checks manual labels and scores lists of detected blink times. It runs separately
-from the app. It does not yet decode video, open a webcam or run MediaPipe on recordings.
+Phase 3 runs the desktop blink detector on one local recording at a time. It shares
+the app's CPU model, eye landmarks, low-light handling, FaceSearch and BlinkCounter.
+It uses a fresh, uncalibrated detector on each run, even if the manifest references a
+calibration clip. The evaluator does not start a webcam, issue reminders or update history.
+
+## Evaluate a recording
+
+Run `npm.cmd run eval:blink` from the project root. The evaluator opens automatically.
+It starts on port 1430 and tries the next available port if that one is busy.
+To open it manually, append `evals/` to the Local URL printed in the terminal
+(for example, `http://127.0.0.1:1430/evals/`). Use a recent version of Edge or Chrome.
+Use a private browser profile without extensions that can read the page. The browser
+reads the files you select. Video frames never need to go to the development server.
+
+1. Choose one seekable video with a known, constant frame rate. Try H.264 MP4 or VP8 WebM.
+   Use a simple filename like `normal-01.mp4` with no spaces. Set a unique clip ID,
+   the recording's actual FPS, lighting and glasses. The form defaults to participant
+   P01 and camera C01. For additional participants or cameras use a prepared manifest.
+2. To reuse existing labels, select the JSON manifest after the recording. The tool
+   requires exactly one matching filename in the manifest and checks the duration
+   within one frame or 5 ms, whichever is larger. Verify the recording yourself.
+   Imported labels are read-only. To start over, select the recording again.
+3. For a new clip, pause and use **Previous frame** and **Next frame** to find the
+   first closing frame. Choose **Mark closing**, then **Mark reopening** at the first
+   frame back to the usual open position. Check the list and remove any mistakes.
+   Label the whole clip before seeing predictions. Only confirm zero if you reviewed
+   the entire recording and saw no blinks.
+4. Confirm the review and **Save labels**. Store the JSON privately beside your clip.
+   The page keeps unsaved edits in memory only. Switching recordings clears them.
+5. Select **Evaluate blinks**. Default threshold is 0.55, with a matching window of
+   ±150 ms. Wait for completion. Stop cancels the run without scoring partial results.
+   Inspect misses and extra counts by selecting their timestamps. Save the result
+   JSON privately. It includes the sample labels and recording path, without video.
+   Close the tab and press Ctrl+C in the terminal when finished.
+
+### Replay limitations
+
+The player seeks through nominal frame positions while paused and uses decoded
+presentation timestamps relative to the first frame. It counts repeated timestamps
+once, checks for large gaps and shows the number of distinct frames. The nominal
+frame grid cannot guarantee all frames on variable-rate recordings. An incorrect
+FPS, especially one lower than the actual FPS, can skip blinks without a warning.
+Use original constant-rate clips and investigate irregular timing before quoting
+results. A low usable-frame count may indicate darkness, missing faces or tracking
+loss. Missed labels still count even when tracking fails. This measures the detector
+on recorded frames, not the camera's throughput or end-to-end notification delay.
 
 ## First recording
 
@@ -19,7 +63,7 @@ from the app. It does not yet decode video, open a webcam or run MediaPipe on re
    eye rests from blink labels. Tag these scenarios in `conditions`. Set a consistent policy
    for partial closures before scoring. If a blink cannot be judged, trim or split the clip
    before labelling, or omit the blink track for that clip. Review ambiguous events twice.
-5. Save a UTF-8 `manifest.json` beside the development folder. Start from the template below.
+5. If preparing labels outside the tool, save a UTF-8 `manifest.json` beside the development folder. Start from the template below.
    Replace all nulls with actual measurements and labels. Add one entry per recording.
    Never copy detector output into the reference labels.
 

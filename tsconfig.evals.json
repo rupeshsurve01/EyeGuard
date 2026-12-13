@@ -4,6 +4,6 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["evals/**/*.ts"],
+  "include": ["evals/**/*.ts", "evals/**/*.tsx", "src/vite-env.d.ts"],
   "exclude": ["evals/datasets", "evals/annotations", "evals/private", "evals/reports"]
 }

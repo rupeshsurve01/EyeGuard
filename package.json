@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:eval": "tsc -p tsconfig.evals.json && node --experimental-strip-types --test tests/evaluation.test.mjs",
     "eval:validate": "node --experimental-strip-types evals/validate.mjs",
+    "eval:blink": "vite --config evals/vite.config.mjs --open /evals/",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -4,7 +4,8 @@ import { DistanceTimer, distanceMessage, lastKey, type DistanceOptions } from ".
 import { notify } from "../lib/notify";
 import { FaceSearch, watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
+import { BlinkCounter, EYE_POINTS } from "../lib/blinkCounter";
+import { loadBlinkModel, readEyes } from "../lib/blinkVision";
 import { createLightAdjuster } from "../lib/lowLight";
 import { BlinkCalibration } from "../lib/blinkCalibration";
 
@@ -121,20 +122,8 @@ export function useBlinkMonitor(
 
     async function initialize() {
       try {
-        const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
-        const base = `${import.meta.env.BASE_URL}mediapipe`;
-        const files = await FilesetResolver.forVisionTasks(`${base}/wasm`);
-        if (cancelled) return;
-        const model = await FaceLandmarker.createFromOptions(files, {
-          baseOptions: { modelAssetPath: `${base}/face_landmarker.task`, delegate: "CPU" },
-          runningMode: "VIDEO",
-          numFaces: 1,
-          outputFaceBlendshapes: true,
-          outputFacialTransformationMatrixes: true,
-          minFaceDetectionConfidence: 0.6,
-          minFacePresenceConfidence: 0.6,
-          minTrackingConfidence: 0.6,
-        });
+        const model = await loadBlinkModel(import.meta.env.BASE_URL, () => cancelled);
+        if (!model) return;
         if (cancelled) {
           model.close();
           return;
@@ -181,16 +170,11 @@ export function useBlinkMonitor(
           const result = detector.detectForVideo(light.input, now);
           processed.push({ time: now, cost: performance.now() - start });
           while (processed.length && processed[0].time <= now - 1000) processed.shift();
-          const face = result.faceLandmarks[0];
+          const { face, left, right, gaps, usable } = readEyes(result, width, height, light.tooDark);
           lighting.track(face, now);
-          const scores = result.faceBlendshapes[0]?.categories;
-          const left = scores?.find((score) => score.categoryName === "eyeBlinkLeft")?.score ?? null;
-          const right = scores?.find((score) => score.categoryName === "eyeBlinkRight")?.score ?? null;
           counter.setThreshold(thresholdRef.current);
-          const gaps = face ? eyeGaps(face, width, height) : undefined;
           // Measure closure using video timestamps. Keep the rolling minute
           // on the app clock so time away from the camera still expires.
-          const usable = !!face && left !== null && right !== null && !light.tooDark;
           const frameSize = `${width}x${height}`;
           if (previousFov !== fovRef.current || previousSize !== frameSize) clearDistance();
           search.observe(now, !!face);
