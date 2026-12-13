@@ -26,3 +26,16 @@ node_modules/
 dist/
 src-tauri/target/
 .env
+
+# Private evaluation material. Keep recordings outside the project by default.
+/evals/datasets/
+/evals/annotations/
+/evals/reports/
+/evals/private/
+/evals/**/*.json
+/evals/**/*.csv
+/evals/**/*.mp4
+/evals/**/*.webm
+/evals/**/*.mov
+/evals/**/*.avi
+/evals/**/*.mkv

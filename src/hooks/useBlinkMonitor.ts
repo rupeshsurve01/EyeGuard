@@ -2,7 +2,7 @@ import { DEFAULT_HORIZONTAL_FOV, DistanceChecks, DistanceSmoother, estimateDista
 import { DistanceSession, historyStore } from "../lib/blinkHistory";
 import { DistanceTimer, distanceMessage, lastKey, type DistanceOptions } from "../lib/distanceReminder";
 import { notify } from "../lib/notify";
-import { watchCamera } from "../lib/watchCamera";
+import { FaceSearch, watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BlinkCounter, eyeGaps, EYE_POINTS } from "../lib/blinkCounter";
 import { createLightAdjuster } from "../lib/lowLight";
@@ -11,7 +11,7 @@ import { BlinkCalibration } from "../lib/blinkCalibration";
 import { BlinkWindow } from "../lib/blinkReminder";
 
 const NO_DISTANCE: DistanceReading = { cm: null, message: "Start the camera to estimate distance" };
-const INITIAL = { distanceChecks: [] as string[], distance: NO_DISTANCE, windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "" };
+const INITIAL = { distanceChecks: [] as string[], distance: NO_DISTANCE, windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "", inferenceMs: 0, searching: false };
 
 export function useBlinkMonitor(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -64,6 +64,7 @@ export function useBlinkMonitor(
     counterRef.current = counter;
     const windowStats = new BlinkWindow();
     const lighting = createLightAdjuster();
+    const search = new FaceSearch();
     const distanceFilter = new DistanceSmoother();
     const distanceSession = new DistanceSession();
     const timer = new DistanceTimer();
@@ -78,6 +79,7 @@ export function useBlinkMonitor(
     let previousFov = fovRef.current;
     let previousSize = "";
     function clearDistance(message = "Waiting for camera frames") {
+      search.reset();
       distanceSession.reset();
       timer.reset();
       setDistanceStatus(message);
@@ -95,7 +97,7 @@ export function useBlinkMonitor(
     let faceStatus = "Waiting for video…";
     const canvas = canvasRef.current;
     const source = videoRef.current;
-    const processed: number[] = [];
+    const processed: { time: number; cost: number }[] = [];
     const intervals: { time: number; gap: number }[] = [];
     const watchdog = window.setInterval(() => {
       if (!detector || performance.now() - lastInference < 750) return;
@@ -107,7 +109,7 @@ export function useBlinkMonitor(
       clearDistance();
       lastUnreliable = performance.now();
       windowStats.update(lastUnreliable, false, false);
-      processed.length = samples.length = 0;
+      processed.length = samples.length = intervals.length = 0;
       clearOverlay();
       setMetrics(current => ({ ...current, distanceChecks: distanceIssues, distance, windowStats: windowStats.snapshot(), perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
     }, 500);
@@ -140,7 +142,9 @@ export function useBlinkMonitor(
         detector = model;
         startedAt = performance.now();
         if (!source) throw new Error("Camera unavailable");
-        stopFrames = watchCamera(source, (image, seconds) => processFrame(performance.now(), image, seconds));
+        stopFrames = watchCamera(source,
+          (image, seconds) => processFrame(performance.now(), image, seconds),
+          () => search.shouldProcess(performance.now(), calibration.current.active));
       } catch (error) {
         if (!cancelled) {
           detector?.close();
@@ -172,10 +176,11 @@ export function useBlinkMonitor(
             else intervals.push({ time: now, gap });
           }
           lastFrameTime = seconds;
-          processed.push(now);
-          while (processed.length && processed[0] <= now - 1000) processed.shift();
           const light = lighting.prepare(video, now);
+          const start = performance.now();
           const result = detector.detectForVideo(light.input, now);
+          processed.push({ time: now, cost: performance.now() - start });
+          while (processed.length && processed[0].time <= now - 1000) processed.shift();
           const face = result.faceLandmarks[0];
           lighting.track(face, now);
           const scores = result.faceBlendshapes[0]?.categories;
@@ -188,6 +193,7 @@ export function useBlinkMonitor(
           const usable = !!face && left !== null && right !== null && !light.tooDark;
           const frameSize = `${width}x${height}`;
           if (previousFov !== fovRef.current || previousSize !== frameSize) clearDistance();
+          search.observe(now, !!face);
           previousFov = fovRef.current;
           previousSize = frameSize;
           const rawDistance = estimateDistance({
@@ -264,7 +270,7 @@ export function useBlinkMonitor(
         if (now - lastDisplay >= 200) {
           lastDisplay = now;
           const recent = counter.lastMinute(now);
-          while (processed.length && processed[0] <= now - 1000) processed.shift();
+          while (processed.length && processed[0].time <= now - 1000) processed.shift();
           while (intervals.length && intervals[0].time <= now - 5000) intervals.shift();
           while (samples.length && samples[0].time < now - 2000) samples.shift();
           setMetrics({
@@ -273,6 +279,8 @@ export function useBlinkMonitor(
             windowStats: windowStats.snapshot(),
             sampledAt: lastInference,
             fps: processed.length,
+            inferenceMs: processed.reduce((sum, item) => sum + item.cost, 0) / Math.max(1, processed.length),
+            searching: search.searching(now) && !calibration.current.active,
             gap: Math.round(Math.max(0, ...intervals.map(sample => sample.gap))),
             decision: counter.lastDecision,
             peak: samples.length ? Math.max(...samples.map(sample => sample.score)) : null,

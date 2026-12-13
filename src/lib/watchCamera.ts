@@ -4,9 +4,34 @@ type Processor = new (options: { track: MediaStreamTrack; maxBufferSize: number 
   readable: ReadableStream<VideoFrame>;
 };
 
+// A detected face always gets the full stream, even when the keyboard is idle.
+export class FaceSearch {
+  private missingSince: number | null = null;
+  private lastCheck = -Infinity;
+
+  reset() {
+    this.missingSince = null;
+    this.lastCheck = -Infinity;
+  }
+
+  observe(now: number, found: boolean) {
+    this.lastCheck = now;
+    this.missingSince = found ? null : this.missingSince ?? now;
+  }
+
+  searching(now: number) {
+    return this.missingSince !== null && now - this.missingSince >= 2000;
+  }
+
+  shouldProcess(now: number, calibrating: boolean) {
+    return calibrating || !this.searching(now) || now - this.lastCheck >= 200;
+  }
+}
+
 export function watchCamera(
   video: HTMLVideoElement,
   consume: (image: HTMLCanvasElement | HTMLVideoElement, seconds: number) => void,
+  shouldProcess: () => boolean = () => true,
 ) {
   const Processor = (globalThis as typeof globalThis & { MediaStreamTrackProcessor?: Processor }).MediaStreamTrackProcessor;
   const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0];
@@ -21,11 +46,11 @@ export function watchCamera(
       callback = video.requestVideoFrameCallback((_, metadata) => {
         if (stopped) return;
         fallback();
-        if (!video.paused && video.readyState >= 2) consume(video, metadata.mediaTime);
+        if (!video.paused && video.readyState >= 2 && shouldProcess()) consume(video, metadata.mediaTime);
       });
     } else {
       interval = window.setInterval(() => {
-        if (!video.paused && video.readyState >= 2) consume(video, video.currentTime);
+        if (!video.paused && video.readyState >= 2 && shouldProcess()) consume(video, video.currentTime);
       }, 16);
     }
   }
@@ -42,6 +67,7 @@ export function watchCamera(
         if (done) break;
         try {
           if (stopped) return;
+          if (!shouldProcess()) continue;
           if (image.width !== value.displayWidth) image.width = value.displayWidth;
           if (image.height !== value.displayHeight) image.height = value.displayHeight;
           ctx.drawImage(value, 0, 0);

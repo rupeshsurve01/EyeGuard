@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>EyeGuard camera performance check</title>
+<style>
+  body { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; color: #143c3e; font: 1rem/1.6 system-ui }
+  table { width: 100%; text-align: right; border-collapse: collapse; font-variant-numeric: tabular-nums }
+  th, td { border-bottom: 1px solid #cedcd5; padding: .65rem }
+  tr > :first-child { text-align: left }
+</style>
+<h1>Empty camera benchmark</h1>
+<p>Four runs use the same blank 1280 × 720 canvas and the bundled CPU model.
+Each run supplies 240 frames over eight seconds. No webcam access is needed.</p>
+<p id="state" role="status">Loading MediaPipe…</p>
+<table>
+  <thead><tr><th>Mode</th><th>Checks</th><th>Elapsed</th><th>Model time</th><th>Median per check</th></tr></thead>
+  <tbody></tbody>
+</table>
+<p>Model time is the total time spent calling the detector. It excludes camera capture,
+rendering and the rest of the app. This test cannot measure blink accuracy or battery life.</p>
+<script type="module">
+  // Open /tests/performance.html on the local Vite server.
+  import { FaceSearch } from "../src/lib/watchCamera.ts";
+  import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
+
+  const status = document.querySelector("#state");
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#888";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let detector;
+  function check(now) {
+    const result = detector.detectForVideo(canvas, now);
+    if (result.faceLandmarks.length) throw Error("Unexpected face in blank frame");
+  }
+
+  async function run(adaptive) {
+    const search = new FaceSearch();
+    const times = [];
+    const start = performance.now();
+    for (let frame = 0; frame < 240; frame++) {
+      const delay = start + frame * 1000 / 30 - performance.now();
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      const now = performance.now();
+      if (adaptive && !search.shouldProcess(now, false)) continue;
+      check(now);
+      times.push(performance.now() - now);
+      search.observe(now, false);
+    }
+    const elapsed = performance.now() - start;
+    const total = times.reduce((sum, ms) => sum + ms, 0);
+    times.sort((a, b) => a - b);
+    const row = document.querySelector("tbody").insertRow();
+    for (const value of [adaptive ? "Adaptive" : "Every frame", times.length,
+      (elapsed / 1000).toFixed(2) + " s", Math.round(total) + " ms",
+      times[Math.floor(times.length / 2)].toFixed(1) + " ms"]) {
+      row.insertCell().textContent = value;
+    }
+  }
+  try {
+    const files = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+    detector = await FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: "/mediapipe/face_landmarker.task", delegate: "CPU" },
+      runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    });
+    for (let i = 0; i < 8; i++) check(performance.now());
+    for (const [index, adaptive] of [false, true, true, false].entries()) {
+      status.textContent = "Run " + (index + 1) + " of 4. Keep this tab visible.";
+      await run(adaptive);
+    }
+    status.textContent = "Complete";
+  } catch (error) {
+    status.textContent = "Check failed. " + error.message;
+  } finally {
+    detector?.close();
+  }
+</script>

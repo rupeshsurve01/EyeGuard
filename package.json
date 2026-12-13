@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:eval": "tsc -p tsconfig.evals.json && node --experimental-strip-types --test tests/evaluation.test.mjs",
+    "eval:validate": "node --experimental-strip-types evals/validate.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

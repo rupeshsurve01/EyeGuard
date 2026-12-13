@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["evals/**/*.ts"],
+  "exclude": ["evals/datasets", "evals/annotations", "evals/private", "evals/reports"]
+}

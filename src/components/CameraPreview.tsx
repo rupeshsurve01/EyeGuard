@@ -368,6 +368,12 @@ export default function CameraPreview({
             access.
           </span>
         </label>
+        {status === "live" && !blink.error && blink.fps > 0 && (
+          <p className="text-xs leading-5 text-slate-400 tabular-nums">
+            {blink.resolution} · {blink.fps} processed FPS · {blink.inferenceMs.toFixed(1)} ms per model check
+            {blink.searching && " · Checking less often until a face returns"}
+          </p>
+        )}
       </details>
       {status === "live" && (
         <>
