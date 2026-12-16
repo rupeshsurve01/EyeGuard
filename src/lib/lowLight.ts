@@ -1,3 +1,5 @@
+import { createGammaFilter } from "./gammaFilter.ts";
+
 type Point = { x: number; y: number };
 type Region = { x: number; y: number; w: number; h: number };
 const centre = { x: 0.3, y: 0.2, w: 0.4, h: 0.5 };
@@ -24,11 +26,18 @@ export function medianBrightness(pixels: Uint8ClampedArray) {
   return values[Math.floor(values.length / 2)] ?? 0;
 }
 
-// Provisional image brightness thresholds, on a 0–255 scale.
+// Provisional image brightness thresholds, on a 0-255 scale. Solve
+// (level / 255) ** gamma = target / 255 for the measured midtone.
+const target = 85;
+const maxGain = 2.4;
+const minBrightness = 13;
 export function lightSettings(level: number) {
+  const gain = Math.min(maxGain, Math.max(1, target / Math.max(1, level)));
+  const tooDark = level < minBrightness;
+  if (tooDark || gain <= 1.05) return { tooDark, gain: 1, gamma: 1 };
   return {
-    tooDark: level < 13,
-    gain: Math.min(2.4, Math.max(1, 85 / Math.max(1, level))),
+    tooDark, gain,
+    gamma: Math.log(level * gain / 255) / Math.log(level / 255),
   };
 }
 
@@ -37,37 +46,57 @@ export function createLightAdjuster() {
   probe.width = 32;
   probe.height = 24;
   const meter = probe.getContext("2d", { willReadFrequently: true });
-  const adjusted = document.createElement("canvas");
-  const context = adjusted.getContext("2d");
+  let filter: ReturnType<typeof createGammaFilter> | undefined;
+  let fallback: CanvasRenderingContext2D | null | undefined;
   let region = centre;
   let lastFace = -Infinity;
   let lastCheck = -Infinity;
   let brightness: number | undefined;
+  let settings = lightSettings(255);
+  function dispose() {
+    filter?.dispose();
+    filter = null;
+    fallback = undefined;
+  }
   return {
+    dispose,
     track(face: Point[] | undefined, now: number) {
       if (face) {
         region = eyeRegion(face);
         lastFace = now;
       } else if (now - lastFace > 1000) region = centre;
     },
-    prepare(video: HTMLVideoElement | HTMLCanvasElement, now: number) {
+    prepare(video: HTMLVideoElement | HTMLCanvasElement, now: number, denoise = false) {
       const w = "videoWidth" in video ? video.videoWidth : video.width;
       const h = "videoHeight" in video ? video.videoHeight : video.height;
       if (meter && now - lastCheck >= 350) {
         lastCheck = now;
         meter.drawImage(video, region.x*w, region.y*h, region.w*w, region.h*h, 0, 0, 32, 24);
         const level = medianBrightness(meter.getImageData(0, 0, 32, 24).data);
-        brightness = brightness === undefined ? level : 0.4 * brightness + 0.6 * level;
+        // Pause on the first near-black reading. Never judge usability from
+        // enhanced pixels or let an earlier bright frame mask darkness.
+        brightness = brightness === undefined || settings.tooDark || level < minBrightness
+          ? level : 0.4 * brightness + 0.6 * level;
+        settings = lightSettings(brightness);
       }
-      const { gain, tooDark } = lightSettings(brightness ?? 255);
-      if (!context || gain <= 1.05 || !("filter" in context)) {
-        return { input: video, gain: 1, tooDark };
+      const { gain, gamma, tooDark } = settings;
+      if (gamma === 1) return { input: video, tooDark, correction: "none" } as const;
+      try {
+        if (filter === undefined) filter = createGammaFilter();
+        const output = filter?.draw(video, w, h, gamma, maxGain, denoise);
+        if (output) return { input: output.canvas, tooDark, correction: output.denoised ? "denoised" : "gamma" } as const;
+      } catch {
+        // A graphics driver failure should not stop monitoring.
       }
+      if (filter !== null) dispose();
+      if (fallback === undefined) fallback = document.createElement("canvas").getContext("2d");
+      if (!fallback || !("filter" in fallback)) return { input: video, tooDark, correction: "none" } as const;
+      const adjusted = fallback.canvas;
       if (adjusted.width !== w) adjusted.width = w;
       if (adjusted.height !== h) adjusted.height = h;
-      context.filter = `brightness(${gain})`;
-      context.drawImage(video, 0, 0, w, h);
-      return { input: adjusted, gain, tooDark };
+      fallback.filter = `brightness(${gain})`;
+      fallback.drawImage(video, 0, 0, w, h);
+      return { input: adjusted, tooDark, correction: "brightness" } as const;
     },
   };
 }

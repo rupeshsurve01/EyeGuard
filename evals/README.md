@@ -35,6 +35,15 @@ reads the files you select. Video frames never need to go to the development ser
    JSON privately. It includes the sample labels and recording path, without video.
    Close the tab and press Ctrl+C in the terminal when finished.
 
+### Compare low-light noise reduction
+
+Use a dim development recording with reviewed labels. Run it once with
+**Reduce low-light noise** off, save the results, then enable the option and
+repeat with the same labels, threshold and tolerance. Check the number of
+filtered frames first. If it is zero, the extra filter never ran. Otherwise,
+compare missed blinks, extra counts, F1 and usable frames. Check live FPS
+separately because replay waits for each frame.
+
 ### Replay limitations
 
 The player seeks through nominal frame positions while paused and uses decoded

@@ -197,3 +197,222 @@ test("rolling minute expires old blinks without losing the session total", () =>
   assert.equal(c.lastMinute(61_150), 0);
   assert.equal(c.total, 2);
 });
+
+test("shallow fast blinks count on recovery at 15, 30 and 60 fps", () => {
+  for (const fps of [15, 30, 60]) {
+    for (const frames of [1, 2]) {
+      const c = new BlinkCounter();
+      for (let i = 0; i <= 15 + frames; i++) {
+        const dip = i >= 15 && i < 15 + frames;
+        c.update(dip ? 0.22 : 0.06, dip ? 0.24 : 0.07, i * 1000 / fps,
+          dip ? [0.216, 0.20] : [0.30, 0.28], 8000 + i);
+        assert.equal(c.total, i === 15 + frames ? 1 : 0, `${fps} fps, ${frames} frames, sample ${i}`);
+      }
+      assert.equal(c.lastMinute(8000 + 15 + frames + 60_000), 0);
+    }
+  }
+});
+
+test("one-frame score just above threshold uses the matching dip as evidence at 60 fps", () => {
+  const c = new BlinkCounter();
+  for (let i = 0; i <= 18; i++) {
+    const score = i === 15 ? 0.59 : 0.05;
+    c.update(score, score, i * 17, i === 15 ? [0.21, 0.21] : [0.30, 0.30]);
+  }
+  assert.equal(c.total, 1);
+});
+
+test("a steady partial opening can be the resting position at high or normal sensitivity", () => {
+  for (const [sensitivity, rest] of [[0.25, 0.41], [0.55, 0.59]]) {
+    const c = new BlinkCounter();
+    c.setThreshold(sensitivity);
+    for (let i = 0; i < 65; i++) {
+      const blink = i === 17 || i === 48;
+      const score = blink ? rest + 0.25 : rest;
+      c.update(score, score - 0.04, i * 33, blink ? [0.065, 0.06] : [0.15, 0.14]);
+      assert.equal(c.total, Number(i > 17) + Number(i > 48));
+    }
+  }
+});
+
+test("a new head angle cancels the pending blink and learns a smaller opening", () => {
+  const c = new BlinkCounter();
+  for (let i = 0; i < 50; i++) {
+    const tilted = i >= 14 && i < 34;
+    const blink = i === 13 || i === 26 || i === 47;
+    const score = blink ? 0.88 : tilted ? 0.61 : 0.06;
+    const gap = blink ? 0.055 : tilted ? 0.14 : 0.30;
+    c.update(score, score, i * 33, [gap, gap], i * 33, tilted ? 0.24 : 0);
+    assert.equal(c.total, Number(i > 26) + Number(i > 47));
+  }
+});
+
+test("gradual head tilts alone do not count at normal or high sensitivity", () => {
+  for (const sensitivity of [0.25, 0.55]) {
+    for (const frames of [1, 6, 12]) {
+      const c = new BlinkCounter();
+      c.setThreshold(sensitivity);
+      for (let i = 0; i < 90; i++) {
+        const tilt = Math.min(1, Math.max(0, Math.min(i - 30, 32 + 2 * frames - i) / frames));
+        const score = 0.06 + 0.54 * tilt;
+        const gap = 0.28 - 0.14 * tilt;
+        c.update(score, score, i * 33, [gap, gap], i * 33, tilt * 0.12);
+      }
+      assert.equal(c.total, 0);
+    }
+  }
+});
+
+test("the fast path rejects winks, head motion, noisy scores and missing frames", () => {
+  for (const [left, right, gaps, pitch, end] of [
+    [0.22, 0.06, [0.21, 0.21], 0, 66],
+    [0.22, 0.22, [0.30, 0.21], 0, 66],
+    [0.22, 0.22, [0.21, 0.21], 0.10, 66],
+    [0.10, 0.10, [0.21, 0.21], 0, 66],
+    [0.22, 0.22, [0.21, 0.21], 0, 205],
+    [0.22, 0.22, [0.21, 0.21], 0, 40],
+  ]) {
+    const c = new BlinkCounter();
+    c.update(0.06, 0.06, 0, [0.30, 0.30], 0, 0);
+    c.update(left, right, 33, gaps, 33, pitch);
+    c.update(0.06, 0.06, end, [0.30, 0.30], end, 0);
+    assert.equal(c.total, 0);
+  }
+});
+
+test("holding a narrow opening does not generate counts or learn a blink as rest", () => {
+  const c = new BlinkCounter();
+  for (let i = 0; i < 90; i++) {
+    const holding = i >= 8 && i < 65;
+    const score = holding ? 0.62 : 0.04;
+    c.update(score, score, i * 17, holding ? [0.13, 0.13] : [0.28, 0.28]);
+  }
+  assert.equal(c.total, 0);
+});
+
+test("a quick dip with intermediate frames counts once across different resting openings", () => {
+  for (const [rest, opening] of [[0.06, 0.30], [0.38, 0.14], [0.78, 0.12], [0.60, 0.078]]) {
+    for (const wave of [[0.35, 1, 0.35], [0.25, 0.66, 1, 0.66, 0.25]]) {
+      const c = new BlinkCounter();
+      const trace = [...Array(24).fill(0), ...wave, ...Array(24).fill(0)];
+      trace.forEach((depth, i) => {
+        const score = rest + 0.17 * depth;
+        const gap = opening * (1 - 0.29 * depth);
+        c.update(score, score, i * 17, [gap, gap], i * 17, 0.22);
+      });
+      assert.equal(c.total, 1, `rest ${rest}, ${wave.length} samples`);
+    }
+  }
+});
+
+test("small openings reject weak fluctuations and almost closed eyes", () => {
+  for (const [opening, rise] of [[0.078, 0.13], [0.045, 0.19]]) {
+    const c = new BlinkCounter();
+    for (let i = 0; i < 40; i++) {
+      const dip = i === 25;
+      const gap = dip ? opening * 0.70 : opening;
+      const score = dip ? 0.60 + rise : 0.60;
+      c.update(score, score, i * 33, [gap, gap], i * 33, 0.27);
+    }
+    assert.equal(c.total, 0);
+  }
+});
+
+test("a weak dip cannot bridge missing geometry or a slow squint", () => {
+  for (const missing of [true, false]) {
+    const c = new BlinkCounter();
+    const trace = missing ? [0, 0.35, 1, 0.35, 0] : [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0];
+    trace.forEach((depth, i) => {
+      const score = 0.06 + depth * 0.17, gap = 0.30 - depth * 0.087;
+      c.update(score, score, i * 40, missing && i === 1 ? undefined : [gap, gap]);
+    });
+    assert.equal(c.total, 0);
+  }
+});
+
+test("lid gap ignores sideways point offsets even with the eye line rotated", () => {
+  const face = [];
+  for (const angle of [0, 0.3, -0.4]) {
+    const shape = [[0, 0], [30, 0], [70, 0], [100, 0], [82, 5], [42, 5]];
+    EYE_POINTS.forEach((index, i) => {
+      const [x, y] = shape[i % 6];
+      face[index] = {
+        x: (200 + x * Math.cos(angle) - y * Math.sin(angle)) / 1280,
+        y: (200 + x * Math.sin(angle) + y * Math.cos(angle)) / 720,
+      };
+    });
+    assert.ok(eyeGaps(face, 1280, 720).every(gap => Math.abs(gap - 0.05) < 1e-8));
+  }
+});
+
+test("a one-frame offset between scores and narrowing can work in either direction", () => {
+  for (const offset of [-1, 1]) {
+    for (const step of [17, 33]) {
+      const c = new BlinkCounter();
+      for (let i = 0; i < 35; i++) {
+        const score = i === 17 + offset ? 0.25 : 0.05;
+        const gap = i === 17 ? 0.18 : 0.29;
+        c.update(score, score, i * step, [gap, gap], i * step, 0);
+      }
+      assert.equal(c.total, 1);
+    }
+  }
+});
+
+test("separate frames cannot combine a wink, missing gap or head movement into a blink", () => {
+  for (const reason of ["wink", "lost", "moved", "late"]) {
+    const c = new BlinkCounter();
+    const step = reason === "late" ? 70 : 33;
+    for (let i = 0; i < 30; i++) {
+      const score = i === 17 ? 0.25 : 0.05;
+      const gap = i === 16 ? 0.18 : 0.29;
+      c.update(score, reason === "wink" ? 0.05 : score, i * step,
+        reason === "lost" && i === 17 ? undefined : [gap, gap],
+        i * step, reason === "moved" && i === 16 ? 0.08 : 0);
+    }
+    assert.equal(c.total, 0, reason);
+  }
+});
+
+test("distinct fast blinks count on reopening, but a bounce cannot count later", () => {
+  for (const separation of [2, 3, 5]) {
+    const c = new BlinkCounter();
+    const detected = [];
+    for (let i = 0; i < 45; i++) {
+      const closed = i === 18 || i === 18 + separation;
+      const score = closed ? 0.90 : 0.05, gap = closed ? 0.05 : 0.29;
+      const previous = c.total;
+      c.update(score, score, i * 33, [gap, gap], 1000 + i * 33, 0);
+      if (c.total > previous) detected.push(i);
+    }
+    assert.deepEqual(detected, separation === 5 ? [19, 24] : [19]);
+  }
+});
+
+test("a stable raised head allows an early blink and a second blink without a long wait", () => {
+  for (const step of [17, 33, 66]) {
+    const c = new BlinkCounter();
+    const detected = [];
+    for (let i = 0; i < 48; i++) {
+      const raised = i >= 16 && i < 40;
+      const blink = i === 19 || i === 33;
+      const score = blink ? 0.98 : raised ? 0.64 : 0.06;
+      const gap = blink ? 0.03 : raised ? 0.14 : 0.29;
+      const previous = c.total;
+      c.update(score, score, i * step, [gap, gap], i * step, raised ? 0.25 : 0);
+      if (c.total > previous) detected.push(i);
+    }
+    assert.deepEqual(detected, [20, 34]);
+  }
+});
+
+test("high resting scores need a further rise and deep narrowing in both eyes", () => {
+  for (const [peak, gap, count] of [[0.98, 0.035, 1], [0.89, 0.035, 0], [0.98, 0.13, 0]]) {
+    const c = new BlinkCounter();
+    for (let i = 0; i < 40; i++) {
+      const score = i === 20 ? peak : 0.89, opening = i === 20 ? gap : 0.14;
+      c.update(score, score, i * 33, [opening, opening], i * 33, 0.25);
+    }
+    assert.equal(c.total, count);
+  }
+});

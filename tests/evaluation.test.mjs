@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BlinkCounter } from "../src/lib/blinkCounter.ts";
+import { BlinkCounter, EYE_POINTS } from "../src/lib/blinkCounter.ts";
 import { validateDataset } from "../evals/schemas/dataset.ts";
 import { assess, targets } from "../evals/config/thresholds.ts";
 import { classification, errorStats } from "../evals/metrics/scores.ts";
@@ -188,6 +188,32 @@ test("replay counts a fast blink on the video clock and isolates clips", () => {
   assert.deepEqual(detectedMs, [1000]);
   assert.deepEqual(scoreBlink(clip, detectedMs).missedMs, [2000]);
   assert.deepEqual(createSession(0.55).snapshot().detectedMs, []);
+});
+
+test("replay ignores a nod, then counts a blink with the head held up", () => {
+  const session = createSession(0.55);
+  for (let frame = 0; frame < 54; frame++) {
+    const tilt = frame >= 12 && frame < 18 ? 0.12 : frame >= 30 ? 0.31 : 0;
+    const blink = frame === 44;
+    const gap = blink ? 0.065 : tilt ? 0.15 : 0.3;
+    const score = blink ? 0.84 : tilt ? 0.59 : 0.06;
+    const face = [];
+    const shape = [[0,0], [30,0], [70,0], [100,0], [70,100*gap], [30,100*gap]];
+    EYE_POINTS.forEach((id,i) => {
+      const [x,y] = shape[i % 6];
+      face[id] = { x: x / 640, y: y / 480 };
+    });
+    const matrix = Array(16).fill(0);
+    matrix[9] = Math.sin(tilt);
+    matrix[10] = Math.cos(tilt);
+    session.process(frame * 33, () => ({
+      ...readEyes({
+        faceLandmarks: [face], facialTransformationMatrixes: [{data: matrix}],
+        faceBlendshapes: [{categories: ["eyeBlinkLeft", "eyeBlinkRight"].map(categoryName => ({categoryName, score}))}],
+      }, 640, 480, false), tooDark: false,
+    }));
+  }
+  assert.deepEqual(session.snapshot().detectedMs, [45 * 33]);
 });
 
 test("replay rejects closures interrupted by darkness, loss of tracking or a missing eye score", () => {

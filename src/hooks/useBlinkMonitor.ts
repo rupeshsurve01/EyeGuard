@@ -24,6 +24,7 @@ export function useBlinkMonitor(
   options: DistanceOptions,
   desktop: boolean,
   reportFace: (at: number | null) => void,
+  denoise = false,
 ) {
   const preferences = useRef({ options, desktop });
   preferences.current = { options, desktop };
@@ -34,6 +35,13 @@ export function useBlinkMonitor(
   const [distanceStatus, setDistanceStatus] = useState("");
   const calibration = useRef(new BlinkCalibration());
   const counterRef = useRef<BlinkCounter | null>(null);
+  const denoiseRef = useRef(denoise);
+  useEffect(() => {
+    if (denoiseRef.current === denoise) return;
+    denoiseRef.current = denoise;
+    // Don't combine a closure from one mode with a reopening from another.
+    counterRef.current?.resetSequence();
+  }, [denoise]);
   const [setup, setSetup] = useState({ active: false, calibrated: false, message: "" });
   function syncSetup() {
     const { active, calibrated, message } = calibration.current;
@@ -167,12 +175,12 @@ export function useBlinkMonitor(
             else intervals.push({ time: now, gap });
           }
           lastFrameTime = seconds;
-          const light = lighting.prepare(video, now);
+          const light = lighting.prepare(video, now, denoiseRef.current);
           const start = performance.now();
           const result = detector.detectForVideo(light.input, now);
           processed.push({ time: now, cost: performance.now() - start });
           while (processed.length && processed[0].time <= now - 1000) processed.shift();
-          const { face, left, right, gaps, usable } = readEyes(result, width, height, light.tooDark);
+          const { face, left, right, gaps, pitch, usable } = readEyes(result, width, height, light.tooDark);
           lighting.track(face, now);
           counter.setThreshold(thresholdRef.current);
           // Measure closure using video timestamps. Keep the rolling minute
@@ -211,13 +219,16 @@ export function useBlinkMonitor(
             : !activeRef.current ? "Paused while idle."
             : timer.status(wallTime, lastAlert.current));
           if (learning) {
-            calibration.current.collect(now, usable ? [left, right] : null);
+            calibration.current.collect(now, usable ? [left, right] : null, pitch);
             syncSetup();
           }
           const before = counter.total;
           if (usable && !learning) {
-            const [a, b] = calibration.current.adjust(left, right);
-            counter.update(a, b, seconds * 1000, gaps, now);
+            const wasCalibrated = calibration.current.applyingProfile;
+            const [a, b] = calibration.current.adjust(left, right, pitch);
+            // Never combine a closure and a reopening on different score scales.
+            if (wasCalibrated !== calibration.current.applyingProfile) counter.resetSequence();
+            counter.update(a, b, seconds * 1000, gaps, now, pitch);
             samples.push({ time: now, score: Math.min(a, b) });
           } else {
             counter.update(null, null, seconds * 1000, undefined, now);
@@ -231,7 +242,9 @@ export function useBlinkMonitor(
           faceStatus = light.tooDark
             ? "Too dark to count reliably. Counting paused. Add light in front of you."
             : !usable ? "Eyes not tracked. Face the camera and check the lighting."
-              : light.gain > 1.05 ? `Low light · Brightening analysis frames ${light.gain.toFixed(1)}×. Some blinks may be missed.`
+              : light.correction === "denoised" ? "Low light · Enhancing shadows and reducing noise for tracking."
+              : light.correction === "gamma" ? "Low light · Enhancing shadows for tracking. Some blinks may be missed."
+              : light.correction === "brightness" ? "Low light · Brightening frames for tracking. Some blinks may be missed."
                 : "Face detected";
           const ctx = !document.hidden && canvas?.getClientRects().length ? canvas.getContext("2d") : null;
           if (canvas && ctx) {
@@ -285,6 +298,7 @@ export function useBlinkMonitor(
         calibration.current.cancel();
         syncSetup();
         stopFrames?.();
+        lighting.dispose();
         detector.close();
         detector = undefined;
         clearOverlay();
@@ -302,6 +316,7 @@ export function useBlinkMonitor(
       counterRef.current = null;
       window.clearInterval(watchdog);
       stopFrames?.();
+      lighting.dispose();
       detector?.close();
       clearOverlay();
     };

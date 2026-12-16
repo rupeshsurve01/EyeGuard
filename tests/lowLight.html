@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>EyeGuard low-light check</title>
+<p id="result">Checking synthetic frames and the bundled model.</p>
+<script type="module">
+  // Open /tests/lowLight.html on the Vite dev server. No camera needed.
+  import { createLightAdjuster } from "../src/lib/lowLight.ts";
+  import { loadBlinkModel } from "../src/lib/blinkVision.ts";
+  const output = document.querySelector("#result");
+  const source = document.createElement("canvas");
+  const ctx = source.getContext("2d");
+  const sample = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const lighting = createLightAdjuster();
+  let detector;
+  function check(ok, message) {
+    if (!ok) throw new Error(message);
+  }
+  function fill(gray, w, h) {
+    ctx.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+  function read(input, x, y) {
+    sample.drawImage(input, x, y, 1, 1, 0, 0, 1, 1);
+    return sample.getImageData(0, 0, 1, 1).data[0];
+  }
+  try {
+    detector = await loadBlinkModel("/", () => false);
+    let previous;
+    for (const [ms, w, h, highlight] of [[0, 640, 480, 200], [33, 640, 480, 160], [66, 1280, 720, 215]]) {
+      source.width = w;
+      source.height = h;
+      fill(50, w, h);
+      fill(highlight, 40, 40);
+      fill(3, 10, 10);
+      const { input, correction } = lighting.prepare(source, ms);
+      check(correction !== "none", "Dim frame passed through");
+      check(!previous || previous === input, "Output canvas was replaced");
+      check(input.width === w && input.height === h, "Wrong frame size");
+      check(Math.abs(read(input, w / 2, h / 2) - 85) <= 2, "Incorrect midtone");
+      check(read(source, 100, 100) === 50, "Original frame changed");
+      const bright = read(input, 20, 20);
+      check(bright > highlight, "Wrong orientation or missing highlight");
+      if (correction === "gamma") {
+        check(Math.abs(bright - 255 * (highlight / 255) ** (Math.log(85/255) / Math.log(50/255))) <= 2,
+          "Wrong highlight value");
+        check(read(input, 5, 5) <= 8, "Excessive noise amplification");
+      }
+      check(!detector.detectForVideo(input, ms).faceLandmarks.length, "Unexpected face");
+      previous = input;
+    }
+    const mode = lighting.prepare(source, 99).correction;
+    if (mode === "gamma") {
+      // An isolated speckle, a one-pixel "eyelid" and a flat background.
+      ctx.fillStyle = "rgb(56,56,56)";
+      ctx.fillRect(100, 100, 1, 1);
+      ctx.fillStyle = "rgb(20,20,20)";
+      ctx.fillRect(200, 100, 30, 1);
+      const original = lighting.prepare(source, 132).input;
+      const speckle = read(original, 100, 100);
+      const edge = read(original, 210, 100);
+      const flat = read(original, 110, 100);
+      const filtered = lighting.prepare(source, 165, true);
+      check(filtered.correction === "denoised", "Noise reduction unavailable");
+      const reduced = read(filtered.input, 100, 100);
+      check(flat <= reduced && reduced < speckle, "Speckle was not reduced");
+      check(read(filtered.input, 210, 100) === edge && read(filtered.input, 210, 101) === flat,
+        "Thin edge was blurred");
+      check(!detector.detectForVideo(filtered.input, 165).faceLandmarks.length, "Unexpected face after filtering");
+      fill(50, source.width, source.height);
+      ctx.fillStyle = "rgb(20,20,20)";
+      ctx.fillRect(200, 101, 30, 1);
+      const moved = lighting.prepare(source, 198, true).input;
+      check(read(moved, 210, 100) === flat && read(moved, 210, 101) === edge, "Edge left a trail");
+      ctx.fillStyle = "rgb(56,56,56)";
+      ctx.fillRect(100, 100, 1, 1);
+      const restored = lighting.prepare(source, 231, false);
+      check(restored.correction === "gamma" && read(restored.input, 100, 100) === speckle,
+        "Turning off noise reduction changed the original filter");
+    }
+    fill(0, source.width, source.height);
+    check(lighting.prepare(source, 350, true).tooDark, "Black frame accepted");
+    fill(150, source.width, source.height);
+    check(lighting.prepare(source, 700, true).input === source, "Bright frame changed");
+    output.textContent = "PASS (" + mode + ") including resize, orientation, exposure changes and MediaPipe. " +
+      (mode === "gamma" ? "Noise and moving-edge checks passed." : "Noise reduction unavailable.");
+  } catch (error) {
+    output.textContent = "FAIL " + error.message;
+  } finally {
+    lighting.dispose();
+    detector?.close();
+  }
+</script>

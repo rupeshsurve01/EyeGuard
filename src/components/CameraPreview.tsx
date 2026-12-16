@@ -69,6 +69,7 @@ export default function CameraPreview({
     return saved >= 25 && saved <= 80 ? saved : 55;
   });
   const [distanceOptions, setDistanceOptions] = useState(loadOptions);
+  const [denoise, setDenoise] = useState(false);
   const blink = useBlinkMonitor(
     videoRef,
     canvasRef,
@@ -76,7 +77,7 @@ export default function CameraPreview({
     threshold / 100,
     isActive,
     cameraFov ?? DEFAULT_HORIZONTAL_FOV,
-    distanceOptions, notificationsEnabled, reportFace,
+    distanceOptions, notificationsEnabled, reportFace, denoise,
   );
 
   useEffect(() => {
@@ -382,6 +383,20 @@ export default function CameraPreview({
           {!blink.error && (
             <details className="device">
               <summary>Blink settings</summary>
+              <div className="mt-4 text-sm">
+                <label className="flex items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={denoise}
+                    disabled={blink.setup.active}
+                    onChange={event => setDenoise(event.target.checked)}
+                  />
+                  Reduce low-light noise
+                </label>
+                <p className="mt-1 text-xs">
+                  Try this if dim lighting makes the image grainy. Only tracking frames change.
+                </p>
+              </div>
               <div className="mt-4 text-sm">
                 <p>
                   To personalise detection, blink naturally about five times

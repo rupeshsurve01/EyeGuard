@@ -1,6 +1,6 @@
 type Pair = [number, number];
-type Sample = { time: number; scores: Pair };
-type Profile = { rest: Pair; span: Pair };
+type Sample = { time: number; scores: Pair; pitch?: number };
+type Profile = { rest: Pair; span: Pair; pitch?: number };
 const duration = 12_000;
 
 function median(values: number[]) {
@@ -48,17 +48,21 @@ function fit(samples: Sample[]): Profile | null {
   // Limit amplification when the camera sees only a weak signal.
   const span: Pair = [Math.max(0.30, median(peaks.map(p => p[0]))),
                       Math.max(0.30, median(peaks.map(p => p[1])))];
-  return { rest, span };
+  const angles = samples.map(s => s.pitch).filter((angle): angle is number =>
+    angle !== undefined && Number.isFinite(angle));
+  return { rest, span, pitch: angles.length ? median(angles) : undefined };
 }
 
 export class BlinkCalibration {
   private profile: Profile | null = null;
+  private tilted = false;
   private started: number | null = null;
   private samples: Sample[] = [];
   message = "";
 
   get active() { return this.started !== null; }
   get calibrated() { return this.profile !== null; }
+  get applyingProfile() { return this.calibrated && !this.tilted; }
 
   start(now: number) {
     this.started = now;
@@ -75,25 +79,37 @@ export class BlinkCalibration {
   reset() {
     this.cancel();
     this.profile = null;
+    this.tilted = false;
   }
 
-  collect(now: number, scores: Pair | null) {
+  collect(now: number, scores: Pair | null, pitch?: number) {
     if (this.started === null) return;
-    if (scores && scores.every(Number.isFinite)) this.samples.push({ time: now, scores });
+    if (scores && scores.every(Number.isFinite)) this.samples.push({ time: now, scores, pitch });
     const remaining = duration - (now - this.started);
     if (remaining > 0) {
       this.message = `Blink naturally about five times in total. ${Math.ceil(remaining / 1000)} seconds left.`;
       return;
     }
     const profile = fit(this.samples);
-    if (profile) this.profile = profile;
+    if (profile) {
+      this.profile = profile;
+      this.tilted = false;
+    }
     this.cancel(profile ? "Calibration complete for this camera session."
       : "Too few clear blinks. Previous settings kept. Try again with light facing you.");
   }
 
-  adjust(left: number, right: number): Pair {
+  adjust(left: number, right: number, pitch?: number): Pair {
     const profile = this.profile;
     if (!profile) return [left, right];
+    // A profile fitted while facing forward can clamp both open and closed
+    // scores to 1 after a tilt. Keep the raw range until near the fitted pose.
+    if (profile.pitch !== undefined && pitch !== undefined && Number.isFinite(pitch)) {
+      const change = Math.abs(pitch - profile.pitch);
+      if (change >= 0.10) this.tilted = true;
+      else if (change <= 0.06) this.tilted = false;
+    }
+    if (this.tilted) return [left, right];
     const scale = (score: number, i: number) =>
       Math.max(0, Math.min(1, (score - profile.rest[i]) / profile.span[i]));
     return [scale(left, 0), scale(right, 1)];

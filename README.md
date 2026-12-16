@@ -44,6 +44,9 @@ real-time wellness monitor without uploading video or recording images.
 Webcam
    |
    v
+Adaptive low-light correction
+   |
+   v
 MediaPipe Face Landmarker
    |
    +--> Blink detection and calibration
@@ -57,6 +60,45 @@ Local activity history + wellness reminders
 The React interface runs inside a Tauri desktop shell. MediaPipe performs face
 landmark inference locally, while the Rust backend provides Windows integration
 such as tray controls and desktop notifications.
+
+### Quick blinks and head tilt
+
+EyeGuard counts on reopening. For brief, incomplete camera samples, it checks
+up to 220 ms of recent measurements for both eyelids narrowing and reopening
+with a matching rise and fall in both closure scores. The gap and score peaks
+can fall on adjacent frames up to 45 ms apart. During the usual 200 ms cooldown,
+a second count requires a fresh dip in both eyes, evidence of reopening for at
+least 40 ms and at least 120 ms between counts.
+
+A head tilt of about six degrees clears the current blink sequence and starts
+learning the usual eye opening at the new angle. Three consistent frames can
+establish an initial reference. The gap is measured perpendicular to the line
+between the eye corners, ignoring sideways shifts. The session total stays intact.
+If you calibrated the camera, EyeGuard temporarily uses the original model
+scores away from the calibrated angle and reapplies your calibration on return.
+These thresholds are provisional. Blinks during a change of pose or between
+captured frames can still be missed.
+
+### How low-light correction works
+
+Every 350 ms, EyeGuard samples a small area around the eyes, or the centre of
+the frame while looking for a face. In dim light, a WebGL 2 gamma filter lifts
+shadows while preserving highlights. The boost is capped at 2.4× to limit noise.
+If the filter is unavailable, EyeGuard uses the browser's brightness filter
+where supported. Normal lighting needs no correction.
+
+Only frames sent to MediaPipe are adjusted. The preview stays unchanged.
+When the raw sample falls below 13 on a 0–255 brightness scale, EyeGuard
+pauses blink counting and distance estimates until the lighting improves.
+The filter cannot recover detail lost to darkness or motion blur.
+
+If a dim webcam feed looks grainy, try **Blink settings → Reduce low-light
+noise**. This optional setting starts off each time you launch the app.
+It smooths small differences between neighbouring pixels in shadows before
+gamma correction. It uses only the current frame to avoid leaving trails
+behind moving eyelids. The status line indicates when it is running.
+Without support for this filter, the usual low-light correction stays active.
+Turn it off if your processed frame rate drops or more blinks are missed.
 
 ### How desktop activity works
 
@@ -164,6 +206,10 @@ npm run build
 
 The test suite covers blink counting, calibration, history, low-light behavior,
 distance reminders, viewing-distance logic, and camera frame handling.
+
+With `npm run dev` running, open `/tests/lowLight.html` on the dev server
+to check exposure, orientation, resizing and MediaPipe with synthetic frames.
+The page reports which filter ran and does not access your webcam.
 
 ## Contributing
 

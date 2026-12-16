@@ -38,6 +38,7 @@ function Results({ result, jump }: { result: BlinkResult; jump: (ms: number) => 
     <p>Mean offset {ms(score.timingMs.bias)} · Mean absolute timing error {ms(score.timingMs.mae)}</p>
     <p>{video.frames} distinct frames from {video.slots} samples · Largest gap {ms(video.maxGapMs)} ·
       {tracking.calls} model calls · {tracking.tracked} usable · {tracking.dark} too dark</p>
+    {result.settings.denoise && <p>Low-light noise reduction applied to {tracking.denoisedFrames} frames.</p>}
     <small>Provisional 95% targets. A dash means unmeasured. Positive offsets mean late detection.
       Select a time to inspect the recording.</small>
     {events.length > 0 && <div className="scroll"><table><thead><tr><th>Label (ms)</th><th>Detection (ms)</th><th>Offset</th></tr></thead>
@@ -55,6 +56,7 @@ function App() {
   const [sample, setSample] = useState<Sample>();
   const [source, setSource] = useState<Dataset>();
   const [threshold, setThreshold] = useState("0.55");
+  const [denoise, setDenoise] = useState(false);
   const [tolerance, setTolerance] = useState(String(defaultToleranceMs));
   const [start, setStart] = useState<number>();
   const [time, setTime] = useState(0);
@@ -165,7 +167,7 @@ function App() {
       validateDataset(dataset);
       replayPlan(sample, clip.durationMs);
       if (saveOnly) return download(sample.id + ".labels.json", dataset);
-      const settings = { threshold: Number(threshold), toleranceMs: tolerance === "" ? NaN : Number(tolerance) };
+      const settings = { threshold: Number(threshold), toleranceMs: tolerance === "" ? NaN : Number(tolerance), denoise };
       validateSettings(settings);
       player.current!.pause();
       const controller = new AbortController();
@@ -245,6 +247,8 @@ function App() {
           <label>Threshold<input type="number" min=".25" max=".8" step=".05" value={threshold} onChange={e => {setThreshold(e.target.value); setResult(undefined);}} /></label>
           <label>Tolerance (± ms)<input type="number" min="0" value={tolerance} onChange={e => {setTolerance(e.target.value); setResult(undefined);}} /></label>
         </fieldset>
+        <label className="confirm"><input type="checkbox" disabled={busy} checked={denoise}
+          onChange={e => { setDenoise(e.target.checked); setResult(undefined); }} /> Reduce low-light noise</label>
         <label className="confirm"><input type="checkbox" disabled={busy || start !== undefined} checked={confirmed}
           onChange={e => setConfirmed(e.target.checked)} /> I verified the FPS and reviewed the full clip. {sample.blinks!.length} blinks labelled.</label>
         <div className="row">

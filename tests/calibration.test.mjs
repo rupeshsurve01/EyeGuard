@@ -68,3 +68,26 @@ test("separated eye peaks cannot establish a calibration profile", () => {
   });
   assert.equal(p.calibrated, false);
 });
+
+test("tilting preserves raw blink contrast and returning restores the original profile", () => {
+  const p = new BlinkCalibration();
+  p.start(0);
+  for (let t = 0; t <= 12000; t += 40) {
+    p.collect(t, t % 2400 === 1200 ? peak : rest, 0.12);
+  }
+  assert.deepEqual(p.adjust(...rest, 0.12), [0, 0]);
+  assert.deepEqual(p.adjust(0.54, 0.55, 0.12), [1, 1]);
+  assert.deepEqual(p.adjust(0.54, 0.55, 0.35), [0.54, 0.55]);
+  assert.equal(p.applyingProfile, false);
+  const counter = new BlinkCounter();
+  for (let i = 0; i < 30; i++) {
+    const score = i === 18 ? 0.90 : 0.54;
+    const gap = i === 18 ? 0.05 : 0.15;
+    counter.update(...p.adjust(score, score + 0.01, 0.35), i * 33, [gap, gap], i * 33, 0.35);
+  }
+  assert.equal(counter.total, 1);
+  assert.deepEqual(p.adjust(...rest, 0.20), rest);
+  assert.deepEqual(p.adjust(...rest, 0.13), [0, 0]);
+  assert.equal(p.applyingProfile, true);
+  assert.deepEqual(p.adjust(...rest, 0.20), [0, 0]);
+});

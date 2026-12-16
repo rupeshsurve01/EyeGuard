@@ -10,6 +10,7 @@ import { scoreBlink } from "./scoreBlink.ts";
 export interface Settings {
   threshold: number;
   toleranceMs: number;
+  denoise?: boolean;
 }
 
 export function validateSettings(settings: Settings) {
@@ -34,7 +35,7 @@ export function createSession(threshold: number) {
       const before = counter.total;
       if (eyes.usable) {
         tracked++;
-        counter.update(eyes.left, eyes.right, ms, eyes.gaps, ms);
+        counter.update(eyes.left, eyes.right, ms, eyes.gaps, ms, eyes.pitch);
       } else {
         counter.update(null, null, ms);
       }
@@ -49,14 +50,16 @@ export async function evaluateBlink(file: File, sample: Sample, settings: Settin
   validateSettings(settings);
   if (!sample.blinks || sample.role !== "evaluation") throw new Error("Missing reviewed blink labels.");
   signal.throwIfAborted();
+  const lighting = createLightAdjuster();
   const model = await loadBlinkModel("/", () => signal.aborted);
   if (!model) throw signal.reason;
   try {
-    const lighting = createLightAdjuster();
     const session = createSession(settings.threshold);
+    let denoisedFrames = 0;
     const video = await replay(file, sample, signal, (image, ms) => {
       session.process(ms, () => {
-        const light = lighting.prepare(image, ms);
+        const light = lighting.prepare(image, ms, settings.denoise);
+        if (light.correction === "denoised") denoisedFrames++;
         const result = model.detectForVideo(light.input, ms);
         const eyes = readEyes(result, image.videoWidth, image.videoHeight, light.tooDark);
         lighting.track(eyes.face, ms);
@@ -64,7 +67,7 @@ export async function evaluateBlink(file: File, sample: Sample, settings: Settin
       });
     }, progress);
     signal.throwIfAborted();
-    const tracking = session.snapshot();
+    const tracking = { ...session.snapshot(), denoisedFrames };
     const score = scoreBlink(sample, tracking.detectedMs, settings.toleranceMs);
     return {
       sample, settings, video, tracking, score,
@@ -75,6 +78,7 @@ export async function evaluateBlink(file: File, sample: Sample, settings: Settin
       },
     };
   } finally {
+    lighting.dispose();
     model.close();
   }
 }
