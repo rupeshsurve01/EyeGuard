@@ -1,95 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ACTIVITY_CONFIG } from "../config/activity";
+import { initialActivity, updateActivity } from "../lib/activity";
 
-interface ActivityMonitor {
-  idleSeconds: number;
-  isActive: boolean;
-  activeSeconds: number;
-  sessionSeconds: number;
-}
+export function useActivityMonitor() {
+  const [activity, setActivity] = useState(initialActivity);
+  const lastFaceAt = useRef<number | null>(null);
 
-export function useActivityMonitor(): ActivityMonitor {
-  const [idleSeconds, setIdleSeconds] = useState(0);
-  const [isActive, setIsActive] = useState(true);
-  const [activeSeconds, setActiveSeconds] = useState(0);
-  const [sessionSeconds, setSessionSeconds] = useState(0);
-
-  const lastCheckTime = useRef<number | null>(null);
-  const sessionStartTime = useRef<number | null>(null);
+  // Camera frames arrive much faster than the session clock. Updating a ref
+  // keeps the camera subscription stable without re-rendering the entire app.
+  const reportFace = useCallback((at: number | null) => {
+    lastFaceAt.current = at;
+  }, []);
 
   useEffect(() => {
-    if (!isTauri()) {
-      return;
-    }
+    if (!isTauri()) return;
 
+    let disposed = false;
+    let pending = false;
     const checkActivity = async () => {
+      if (pending) return;
+      pending = true;
       try {
         const idle = await invoke<number>("get_idle_time");
+        if (disposed) return;
         const now = Date.now();
-
-        const elapsedSeconds =
-          lastCheckTime.current === null
-            ? 0
-            : (now - lastCheckTime.current) / 1000;
-
-        const hasPollingGap =
-          elapsedSeconds > (ACTIVITY_CONFIG.pollingIntervalMs / 1000) * 3;
-
-        if (hasPollingGap) {
-          sessionStartTime.current = null;
-        }
-
-        setIdleSeconds(idle);
-
-        const active =
-          idle < ACTIVITY_CONFIG.idleThresholdSeconds;
-
-        setIsActive(active);
-
-        // Track total active time
-        // Do not count a long pause as active time.
-if (active && lastCheckTime.current !== null && !hasPollingGap) {
-  setActiveSeconds((previous) => previous + elapsedSeconds);
-}
-
-        // Track continuous active session
-        if (active) {
-          if (sessionStartTime.current === null) {
-            sessionStartTime.current = now;
-          }
-
-          const sessionDuration =
-            (now - sessionStartTime.current) / 1000;
-
-          setSessionSeconds(sessionDuration);
-        } else {
-          sessionStartTime.current = null;
-          setSessionSeconds(0);
-        }
-
-        lastCheckTime.current = now;
+        const faceAt = lastFaceAt.current;
+        setActivity(previous => updateActivity(previous, now, idle, faceAt));
       } catch (error) {
         console.error("Failed to get activity:", error);
+      } finally {
+        pending = false;
       }
     };
 
-    checkActivity();
-
-    const interval = setInterval(
-      checkActivity,
-      ACTIVITY_CONFIG.pollingIntervalMs
-    );
-
+    void checkActivity();
+    const interval = window.setInterval(checkActivity, ACTIVITY_CONFIG.pollingIntervalMs);
     return () => {
-      clearInterval(interval);
+      disposed = true;
+      window.clearInterval(interval);
     };
   }, []);
 
-  return {
-    idleSeconds,
-    isActive,
-    activeSeconds,
-    sessionSeconds,
-  };
+  return { ...activity, isActive: activity.mode !== "idle", reportFace };
 }

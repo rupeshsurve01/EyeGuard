@@ -26,6 +26,7 @@ real-time wellness monitor without uploading video or recording images.
 | Feature | What it does |
 | --- | --- |
 | **Blink monitoring** | Detects blinks, tracks session totals, and displays a rolling blink rate. |
+| **Passive viewing** | Keeps the desktop session running while you read or watch a lecture with the camera on. |
 | **Smart reminders** | Prompts you when blink activity drops, with adjustable sensitivity and calibration. |
 | **Viewing distance** | Estimates screen distance from face landmarks and highlights prolonged close viewing. |
 | **20-20-20 and custom reminders** | Schedules breaks, hydration, stretching, and other personal wellness prompts. |
@@ -56,6 +57,19 @@ Local activity history + wellness reminders
 The React interface runs inside a Tauri desktop shell. MediaPipe performs face
 landmark inference locally, while the Rust backend provides Windows integration
 such as tray controls and desktop notifications.
+
+### How desktop activity works
+
+EyeGuard checks Windows input once a second. After 60 seconds without input,
+a recent face detection in sufficient light keeps both the active time and
+the continuous session running. The dashboard shows **Passive viewing**.
+This indicates presence only. EyeGuard cannot tell where you are looking.
+
+With no recent input, a two-second gap in face detections pauses active time
+and resets the continuous session at the next check. Stopping the camera
+clears the presence signal. With the camera off, only Windows input counts.
+The camera never starts automatically. Blink and distance statistics still
+require valid measurements. The last face detection time stays in memory.
 
 ## Screenshots
 

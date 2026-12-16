@@ -36,8 +36,18 @@ function Dashboard({ cameraPanel, activity, reminders, notificationsEnabled }: D
 
   return (
     <div className="space-y-5">
-      <div className="page-intro"><h1>Eye monitor</h1><p>A live view of your blink activity.</p></div>
-      <CameraPreview panel={cameraPanel} isActive={isActive} notificationsEnabled={notificationsEnabled} />
+      <div className="page-intro">
+        <h1>Eye monitor</h1>
+        <p role="status">
+          {activity.mode === "viewing"
+            ? "Passive viewing · Face detected. Session timers are running."
+            : activity.mode === "idle"
+              ? "Idle · Timers resume with keyboard or mouse input, or when the camera detects a face."
+              : "A live view of your blink activity."}
+        </p>
+      </div>
+      <CameraPreview panel={cameraPanel} isActive={isActive} reportFace={activity.reportFace}
+        notificationsEnabled={notificationsEnabled} />
       <section className="schedule"><h2>Session activity</h2><div><span>Active time</span><strong>{formatDuration(activeSeconds)}</strong></div>
         <div><span>Continuous session</span><strong>{formatDuration(sessionSeconds)}</strong></div>
         {reminders.filter(r => r.enabled).map(r => <div key={r.id}><span className="min-w-0 break-all">{r.title}</span>

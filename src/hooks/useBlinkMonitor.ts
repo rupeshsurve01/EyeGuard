@@ -23,6 +23,7 @@ export function useBlinkMonitor(
   distanceFov = DEFAULT_HORIZONTAL_FOV,
   options: DistanceOptions,
   desktop: boolean,
+  reportFace: (at: number | null) => void,
 ) {
   const preferences = useRef({ options, desktop });
   preferences.current = { options, desktop };
@@ -102,6 +103,7 @@ export function useBlinkMonitor(
     const intervals: { time: number; gap: number }[] = [];
     const watchdog = window.setInterval(() => {
       if (!detector || performance.now() - lastInference < 750) return;
+      reportFace(null);
       if (calibration.current.active) {
         calibration.current.cancel("Camera frames stopped. Retry calibration when tracking resumes.");
         syncSetup();
@@ -189,6 +191,8 @@ export function useBlinkMonitor(
           const learning = calibration.current.active;
           const prefs = preferences.current;
           const wallTime = Date.now();
+          // Report independently of userActive so a face can wake an idle session.
+          if (face && !light.tooDark) reportFace(wallTime);
           distanceSession.sample(now, new Date(wallTime), distance.estimateCm,
             activeRef.current && usable && !learning);
           if (learning || !activeRef.current) timer.reset();
@@ -204,7 +208,7 @@ export function useBlinkMonitor(
               }).finally(() => { sending = false; });
           }
           if (prefs.options.enabled) setDistanceStatus(learning ? "Paused during calibration."
-            : !activeRef.current ? "Paused while idle. Move the mouse to resume."
+            : !activeRef.current ? "Paused while idle."
             : timer.status(wallTime, lastAlert.current));
           if (learning) {
             calibration.current.collect(now, usable ? [left, right] : null);
@@ -277,6 +281,7 @@ export function useBlinkMonitor(
           });
         }
       } catch {
+        reportFace(null);
         calibration.current.cancel();
         syncSetup();
         stopFrames?.();
@@ -290,6 +295,7 @@ export function useBlinkMonitor(
     window.addEventListener("pagehide", save);
     void initialize();
     return () => {
+      reportFace(null);
       window.removeEventListener("pagehide", save);
       save();
       cancelled = true;
@@ -299,7 +305,7 @@ export function useBlinkMonitor(
       detector?.close();
       clearOverlay();
     };
-  }, [active, videoRef, canvasRef]);
+  }, [active, videoRef, canvasRef, reportFace]);
 
   return { ...metrics, distanceStatus, setup, configure, readTotal: () => counterRef.current?.total ?? 0 };
 }

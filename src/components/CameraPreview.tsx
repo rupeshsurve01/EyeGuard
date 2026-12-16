@@ -13,10 +13,12 @@ type CameraStatus = "off" | "starting" | "live";
 export default function CameraPreview({
   panel,
   isActive,
+  reportFace,
   notificationsEnabled,
 }: {
   panel: HTMLDivElement | null;
   isActive: boolean;
+  reportFace: (at: number | null) => void;
   notificationsEnabled: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -74,7 +76,7 @@ export default function CameraPreview({
     threshold / 100,
     isActive,
     cameraFov ?? DEFAULT_HORIZONTAL_FOV,
-    distanceOptions, notificationsEnabled,
+    distanceOptions, notificationsEnabled, reportFace,
   );
 
   useEffect(() => {
