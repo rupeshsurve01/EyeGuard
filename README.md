@@ -67,8 +67,16 @@ EyeGuard counts on reopening. For brief, incomplete camera samples, it checks
 up to 220 ms of recent measurements for both eyelids narrowing and reopening
 with a matching rise and fall in both closure scores. The gap and score peaks
 can fall on adjacent frames up to 45 ms apart. During the usual 200 ms cooldown,
-a second count requires a fresh dip in both eyes, evidence of reopening for at
-least 40 ms and at least 120 ms between counts.
+a second count requires a fresh dip in both eyes and at least 120 ms between
+counts. Normally the detector looks for at least 40 ms of reopening. A single
+open frame can separate two pronounced blinks when the next dip occurs at
+least 60 ms after the previous count. Strong changes in both eyelid gaps and
+closure scores can also confirm a partial reopening.
+
+When samples are 65–150 ms apart, a separate check looks back up to 550 ms
+for a sharp onset followed by recovery in both eyes. This check requires
+stable head pitch and continuous measurements. It uses the same model output
+and makes no additional camera or model calls.
 
 A head tilt of about six degrees clears the current blink sequence and starts
 learning the usual eye opening at the new angle. Three consistent frames can

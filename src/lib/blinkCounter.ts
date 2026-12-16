@@ -46,6 +46,14 @@ function adjacentPeak(a: Observation, b: Observation) {
   if (stronger(b.gaps, a.gaps) && stronger(b.scores, a.scores)) return { ...a, scores: b.scores };
 }
 
+// A pronounced dip can separate two blinks even when the eyes only
+// partially reopen. Require both measures to recover in each eye.
+function strongRecovery(dip: Observation, open: Observation) {
+  return open.gaps.every((gap, eye) =>
+    gap >= minRestGap && dip.gaps[eye] <= gap * 0.55 &&
+    open.scores[eye] <= 0.80 && dip.scores[eye] - open.scores[eye] >= 0.20);
+}
+
 function fastClosure(history: Observation[], after: Observation, threshold: number, reviewedThrough: number) {
   // Walk back from reopening, allowing intermediate frames on both slopes.
   // Bound the search by elapsed time so a faster camera can capture more steps.
@@ -58,15 +66,77 @@ function fastClosure(history: Observation[], after: Observation, threshold: numb
         newer.previousTime !== sample.time || interval < 12 || interval > 110) break;
     if (sample.pitch !== undefined && after.pitch !== undefined &&
         Math.abs(sample.pitch - after.pitch) > 0.06) break;
-    if (dip && deeperThan(dip, sample, threshold) && sample.gaps.every((gap, eye) =>
-      Math.min(gap, after.gaps[eye]) >= 0.82 * Math.max(gap, after.gaps[eye]))) {
-      return { time: dip.time, before: sample.time };
+    if (dip && deeperThan(dip, sample, threshold)) {
+      const strong = strongRecovery(dip, sample) && strongRecovery(dip, after);
+      if (strong || sample.gaps.every((gap, eye) =>
+        Math.min(gap, after.gaps[eye]) >= 0.82 * Math.max(gap, after.gaps[eye]))) {
+        return { time: dip.time, before: sample.time, strong };
+      }
     }
     if (sample.time > reviewedThrough && after.time - sample.time <= 140) {
       if (deeperThan(sample, after, threshold)) dip = sample;
       else if (!dip && newer !== after) {
         const peak = adjacentPeak(sample, newer);
         if (peak && deeperThan(peak, after, threshold)) dip = peak;
+      }
+    }
+    newer = sample;
+  }
+  return null;
+}
+
+function recoveredFromDip(before: Observation, dip: Observation, after: Observation, rise: number, threshold: number) {
+  // At a tilted angle the eyes can recover unevenly. Require recovery
+  // in each signal and at least 40% recovery on average across all four.
+  let recovery = 0;
+  for (let eye = 0; eye < 2; eye++) {
+    const gap = before.gaps[eye];
+    const drop = gap - dip.gaps[eye];
+    const jump = dip.scores[eye] - before.scores[eye];
+    const regained = after.gaps[eye] - dip.gaps[eye];
+    const released = dip.scores[eye] - after.scores[eye];
+    if (drop < Math.max(0.025, gap * (0.10 + 0.06 * threshold)) || jump < rise ||
+        regained < Math.max(0.012, drop * 0.25) || released < Math.max(0.05, jump * 0.25)) return false;
+    recovery += Math.min(1, regained / drop) + Math.min(1, released / jump);
+  }
+  return recovery / 4 >= 0.4;
+}
+
+// At low frame rates a brief blink can appear as several modest changes
+// spread over more than 220 ms. Require a sharp onset, continuous tracking
+// and a matching recovery. Never extend the window across a missing sample.
+function sparseClosure(history: Observation[], after: Observation, threshold: number, reviewedThrough: number) {
+  if (after.pitch === undefined) return null;
+  let newer = after;
+  let sparse = false;
+  const rise = Math.max(0.10, threshold * 0.20);
+  let low = after.pitch, high = after.pitch;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const sample = history[i];
+    const dt = newer.time - sample.time;
+    if (after.time - sample.time > 550 || sample.time < reviewedThrough ||
+        newer.previousTime !== sample.time || dt < 12 || dt > 150 ||
+        sample.pitch === undefined) break;
+    low = Math.min(low, sample.pitch);
+    high = Math.max(high, sample.pitch);
+    if (high - low > 0.05) break;
+    sparse ||= dt >= 65;
+    // One eye can start closing slightly earlier. Both must move, with
+    // a sharp combined change to reject a slow squint.
+    if (sparse && newer !== after &&
+        newer.scores[0] + newer.scores[1] - sample.scores[0] - sample.scores[1] >= 2 * rise &&
+        sample.gaps.every((gap, eye) =>
+          gap >= 0.08 && after.gaps[eye] >= gap * 0.82 &&
+          gap - newer.gaps[eye] >= Math.max(0.012, gap * 0.05) &&
+          newer.scores[eye] - sample.scores[eye] >= rise * 0.4)) {
+      // The strongest sample can follow the onset. Measure recovery as a
+      // fraction of that change, even when the next blink starts early.
+      for (let j = i + 1; j < history.length; j++) {
+        const dip = history[j];
+        if (dip.time - sample.time > 350) break;
+        if (recoveredFromDip(sample, dip, after, rise, threshold)) {
+          return { time: dip.time, before: sample.time, strong: false };
+        }
       }
     }
     newer = sample;
@@ -204,20 +274,31 @@ export class BlinkCounter {
     const supported = narrow && leftRise && rightRise && Math.min(left, right) >= this.threshold * 0.4;
     const reopen = Math.min(0.3, this.threshold * 0.6);
     const resting = elevated && left <= elevated[0] + 0.05 && right <= elevated[1] + 0.05;
-    const open = !narrow && !partial && ((left < reopen && right < reopen) ||
+    let open = !narrow && !partial && ((left < reopen && right < reopen) ||
       (restored && (Math.max(left, right) < this.threshold || resting)));
     const closed = (paired && !highRest && (!elevated || !restored)) || supported || partial;
     if (this.closedAt !== null && narrow) this.geometryConfirmed = true;
     let distinctRepeat = false;
     if (current) {
-      if (open && (this.armed || this.closedAt !== null) && (baseline || Math.min(...current.gaps) >= 0.08)) {
-        const dip = fastClosure(this.history, current, this.threshold, this.reviewedThrough);
-        if (dip !== null) {
+      const recovered = baseline && current.gaps[0] >= baseline.a * 0.65 && current.gaps[1] >= baseline.b * 0.65;
+      // A tilt may leave too few pre-blink samples for a full baseline.
+      // The sparse check compares directly against the frame before closure.
+      const checkSparse = !narrow && !partial && Math.max(left, right) < 0.3;
+      if ((this.armed || this.closedAt !== null) && (baseline || Math.min(...current.gaps) >= 0.08)) {
+        let dip = open || recovered
+          ? fastClosure(this.history, current, this.threshold, this.reviewedThrough) : null;
+        if (!open && !dip?.strong) dip = null;
+        if (!dip && checkSparse) {
+          dip = sparseClosure(this.history, current, this.threshold, this.reviewedThrough);
+        }
+        if (dip) {
+          open = true;
           this.closedAt ??= dip.time;
           this.geometryConfirmed = true;
           // A second blink inside the usual cooldown needs a separate open
           // interval followed by a fresh bilateral dip and recovery.
-          distinctRepeat = now - this.lastBlink >= 120 && dip.before - this.lastBlink >= 40;
+          distinctRepeat = now - this.lastBlink >= 120 &&
+            (dip.before - this.lastBlink >= 40 || (dip.strong && dip.time - this.lastBlink >= 60));
         }
       }
       this.history.push(current);

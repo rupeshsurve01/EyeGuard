@@ -416,3 +416,70 @@ test("high resting scores need a further rise and deep narrowing in both eyes", 
     assert.equal(c.total, count);
   }
 });
+
+// Synthetic samples in milliseconds. Each row is time, bilateral closure
+// score, eyelid gap and pitch. No webcam footage is needed for these tests.
+function replayEyes(rows, threshold = 0.55) {
+  const c = new BlinkCounter();
+  c.setThreshold(threshold);
+  const events = [];
+  for (const [time, score, gap, pitch = 0] of rows) {
+    const before = c.total;
+    c.update(score, score, time, gap == null ? undefined : [gap, gap], time, pitch);
+    if (c.total > before) events.push(time);
+  }
+  return events;
+}
+
+test("a single open sample can separate distinct low-frame-rate blinks", () => {
+  for (const interval of [67, 80, 100]) {
+    const rows = Array.from({length: 15}, (_, i) =>
+      i >= 5 && i % 2 ? [i * interval, 0.71, 0.09] : [i * interval, 0.08, 0.29]);
+    assert.deepEqual(replayEyes(rows), [6, 8, 10, 12, 14].map(i => i * interval));
+  }
+});
+
+test("a stable tilted pose allows partial reopening between strong blinks", () => {
+  const rows = Array.from({length: 10}, (_, i) => [i * 50, 0.61, 0.14, 0.23]);
+  rows.push([500, 0.94, 0.035, 0.23], [580, 0.71, 0.10, 0.23],
+    [660, 0.96, 0.03, 0.23], [740, 0.61, 0.14, 0.23], [820, 0.61, 0.14, 0.23]);
+  assert.deepEqual(replayEyes(rows), [580, 740]);
+});
+
+test("a sparse, softened blink requires a sharp change, stable pose and recovery", () => {
+  const rest = Array.from({length: 7}, (_, i) => [i * 100, 0.07, 0.29, 0.16]);
+  const blink = [[700, 0.26, 0.23, 0.17], [833, 0.30, 0.22, 0.16],
+    [933, 0.24, 0.24, 0.17], [1033, 0.09, 0.28, 0.16]];
+  assert.deepEqual(replayEyes([...rest, ...blink]), [1033]);
+  for (const changed of [
+    [833, 0.30, 0.22, 0.24], [833, null, null, 0.16], [833, 0.30, null, 0.16],
+  ]) {
+    assert.deepEqual(replayEyes([...rest, blink[0], changed, ...blink.slice(2)]), []);
+  }
+  const squint = [1, 2, 3, 2, 1, 0].map((d, i) => [700 + 100 * i, 0.07 + d * 0.08, 0.29 - d * 0.025, 0.16]);
+  assert.deepEqual(replayEyes([...rest, ...squint]), []);
+});
+
+test("uneven reopening after a tilt counts once and still requires both eyes", () => {
+  for (const threshold of [0.25, 0.55]) {
+    for (const scenario of ["blink", "wink", "one gap", "still closed", "gap in time"]) {
+      const c = new BlinkCounter();
+      c.setThreshold(threshold);
+      c.update(0.06, 0.04, 0, [0.32, 0.32], 0, 0);
+      c.update(0.09, 0.04, 100, [0.31, 0.30], 100, 0.20);
+      c.update(0.09, 0.04, 200, [0.31, 0.30], 200, 0.21);
+      const start = scenario === "gap in time" ? 390 : 300;
+      const wink = scenario === "wink", oneGap = scenario === "one gap";
+      c.update(wink ? 0.09 : 0.16, 0.23, start, [0.25, oneGap ? 0.30 : 0.27], start, 0.21);
+      c.update(wink ? 0.09 : 0.27, 0.32, start + 110, [0.23, oneGap ? 0.30 : 0.24], start + 110, 0.20);
+      assert.equal(c.total, 0);
+      const after = scenario === "still closed" ? [0.24, 0.24] : [0.27, 0.26];
+      c.update(wink ? 0.09 : 0.20, 0.10, start + 210, after, start + 210, 0.21);
+      assert.equal(c.total, Number(scenario === "blink"), scenario);
+      if (scenario === "blink") {
+        c.update(0.09, 0.04, start + 310, [0.31, 0.30], start + 310, 0.21);
+        assert.equal(c.total, 1);
+      }
+    }
+  }
+});
