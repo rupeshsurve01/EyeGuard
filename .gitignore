@@ -22,20 +22,31 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-node_modules/
-dist/
-src-tauri/target/
+**/src-tauri/target/
+# Optional per-machine compiler paths. Keep these out of the shared build.
+/desktop/.cargo/config.toml
+/desktop/public/mediapipe/face_landmarker.task
 .env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+*.jks
+*.keystore
+*.pfx
+DerivedData/
+xcuserdata/
 
 # Private evaluation material. Keep recordings outside the project by default.
-/evals/datasets/
-/evals/annotations/
-/evals/reports/
-/evals/private/
-/evals/**/*.json
-/evals/**/*.csv
-/evals/**/*.mp4
-/evals/**/*.webm
-/evals/**/*.mov
-/evals/**/*.avi
-/evals/**/*.mkv
+**/evals/datasets/
+**/evals/annotations/
+**/evals/reports/
+**/evals/private/
+**/evals/**/*.json
+**/evals/**/*.csv
+**/evals/**/*.mp4
+**/evals/**/*.webm
+**/evals/**/*.mov
+**/evals/**/*.avi
+**/evals/**/*.mkv

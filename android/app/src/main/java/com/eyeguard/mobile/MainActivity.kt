@@ -1,0 +1,228 @@
+package com.eyeguard.mobile
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
+
+private val ink = Color(0xFF153F3C)
+private val pine = Color(0xFF09675B)
+private val muted = Color(0xFF4F6864)
+private val cream = Color(0xFFF5F7F2)
+
+class MainActivity : ComponentActivity() {
+    private var needsSettings by mutableStateOf(false)
+    private val permissions = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (allowed()) begin() else needsSettings = true
+    }
+
+    private fun allowed(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+            manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel("session")?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun begin() {
+        try {
+            startForegroundService(Intent(this, MonitorService::class.java))
+        } catch (e: RuntimeException) {
+            MonitorService.state.value = MonitorState(message = "Could not start. Check permissions and try again.")
+        }
+    }
+
+    private fun start() {
+        if (allowed()) return begin()
+        val missing = mutableListOf(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= 33) missing.add(Manifest.permission.POST_NOTIFICATIONS)
+        permissions.launch(missing.toTypedArray())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (allowed()) needsSettings = false
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val state by MonitorService.state.collectAsStateWithLifecycle()
+            MaterialTheme(colorScheme = lightColorScheme(primary = pine, background = cream)) {
+                MonitorScreen(state, needsSettings, onAction = {
+                    when {
+                        state.active -> stopService(Intent(this, MonitorService::class.java))
+                        needsSettings -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")))
+                        else -> start()
+                    }
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction: () -> Unit) {
+    val data = state.reading
+    Column(Modifier.fillMaxSize().background(cream).safeDrawingPadding().verticalScroll(rememberScrollState())
+        .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(34.dp).background(pine, RoundedCornerShape(11.dp))) {
+                drawOval(Color.White, Offset(size.width*.17f, size.height*.32f),
+                    Size(size.width*.66f, size.height*.36f), style = Stroke(1.8.dp.toPx()))
+                drawCircle(Color(0xFFCCEF9F), size.width*.10f)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("EyeGuard", color = ink, fontSize = 23.sp, letterSpacing = (-.7).sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("On device", color = pine, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(28.dp))
+        Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1.40f)
+            .clip(RoundedCornerShape(28.dp)).background(ink)) {
+            if (state.active) CameraPreview() else Landscape()
+            Row(Modifier.align(Alignment.BottomStart).padding(14.dp)
+                .background(ink.copy(alpha = .88f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(
+                    if (state.active && data.tracking) Color(0xFFB6F394) else Color(0xFFF8D5A7), CircleShape))
+                Spacer(Modifier.width(7.dp))
+                Text(if (state.active) state.message else "Camera off", fontSize = 13.sp, color = Color.White)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Blink monitor",
+            Modifier.fillMaxWidth(), color = ink, fontSize = 25.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp))
+            .padding(vertical = 21.dp), verticalAlignment = Alignment.CenterVertically) {
+            Metric(data.total.toString(), "Blinks")
+            DividerLine()
+            Metric(data.perMinute?.toString() ?: "–", "Last minute")
+            DividerLine()
+            Metric(String.format(Locale.ROOT, "%02d:%02d", data.seconds / 60, data.seconds % 60), "Tracked")
+        }
+        Spacer(Modifier.height(17.dp))
+        val hint = when {
+            state.active && !data.tracking -> "Keep both eyes in view with light on your face."
+            state.active && data.perMinute == null -> "The minute count appears after 60 seconds of steady tracking."
+            state.active -> "You can switch apps. Stop from the notification or turn off the screen."
+            needsSettings -> "Allow the camera and session notifications in Settings. Then return here and tap Start."
+            state.message != "Ready to start" -> state.message
+            else -> "The front camera stays on when you switch apps. Stop from the notification or turn off the screen."
+        }
+        Text(hint, Modifier.fillMaxWidth(), color = muted, fontSize = 15.sp, lineHeight = 22.sp)
+        Spacer(Modifier.height(26.dp))
+        Button(onClick = onAction, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = if (state.active) ink else pine),
+            shape = RoundedCornerShape(18.dp)) {
+            Text(when {
+                state.active -> "Stop monitoring"
+                needsSettings -> "Open settings"
+                else -> "Start monitoring"
+            }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Video stays on your phone and is never saved.", color = muted,
+            fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun RowScope.Metric(value: String, label: String) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 26.sp, letterSpacing = (-.8).sp, color = ink, fontWeight = FontWeight.SemiBold)
+        Text(label, color = muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun DividerLine() = Box(Modifier.width(1.dp).height(38.dp).background(Color(0xFFE2EAE5)))
+
+@Composable
+private fun CameraPreview() {
+    val context = LocalContext.current
+    val view = remember(context) { PreviewView(context).apply {
+        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        scaleType = PreviewView.ScaleType.FILL_CENTER
+    } }
+    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+    LifecycleStartEffect(view) {
+        MonitorService.surface.value = view.surfaceProvider
+        onStopOrDispose { MonitorService.surface.compareAndSet(view.surfaceProvider, null) }
+    }
+}
+
+@Composable
+private fun Landscape() {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(listOf(Color(0xFFABDAD5), Color(0xFFFFE9BE), Color(0xFFEBA775))))
+        val sun = Offset(w*.70f, h*.38f)
+        drawCircle(Color(0x38FFF5D1), w*.174f, sun)
+        drawCircle(Color(0xFFFFF2C6), w*.121f, sun)
+        fun hill(color: Long, start: Float, a: Float, b: Float, end: Float) {
+            drawPath(Path().apply {
+                moveTo(0f, start*h)
+                cubicTo(w*.36f, a*h, w*.62f, b*h, w, end*h)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }, Color(color))
+        }
+        hill(0xFF83B8A5, .52f, .18f, .90f, .43f)
+        hill(0xFF519684, .70f, .83f, .28f, .59f)
+        hill(0xFF29766C, .56f, .41f, .95f, .62f)
+        hill(0xFF154F4A, .78f, .97f, .75f, .57f)
+        for (i in 0..2) {
+            val x = w*(.20f + .082f*i)
+            val y = h*listOf(.25f, .19f, .28f)[i]
+            drawPath(Path().apply {
+                moveTo(x, y)
+                quadraticTo(x+w*.018f, y, x+w*.031f, y+h*.026f)
+                quadraticTo(x+w*.045f, y, x+w*.062f, y)
+            }, ink, style = Stroke(1.6.dp.toPx()))
+        }
+    }
+}

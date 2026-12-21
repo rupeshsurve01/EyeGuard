@@ -1,0 +1,26 @@
+name: Windows release
+
+on:
+  push:
+    # Keep existing v* tags working while adopting independent platform tags.
+    tags: ["desktop-v*", "v[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/desktop-ci.yml
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: EyeGuard-Windows-Installer
+      - name: Publish tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" ./*-setup.exe --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
