@@ -1,0 +1,42 @@
+name: Desktop CI
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "shared/models/**", "package.json", ".github/workflows/desktop-*.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["desktop/**", "shared/models/**", "package.json", ".github/workflows/desktop-*.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:eval
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build Windows installer
+        run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EyeGuard-Windows-Installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
