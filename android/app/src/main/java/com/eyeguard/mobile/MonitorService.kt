@@ -183,6 +183,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         lifecycleScope.launch {
             surface.collect { target ->
                 if (!running) return@collect
+                analyzer.previewVisible = target != null
                 if (target == null) {
                     cameras.unbind(preview)
                     preview.setSurfaceProvider(null)

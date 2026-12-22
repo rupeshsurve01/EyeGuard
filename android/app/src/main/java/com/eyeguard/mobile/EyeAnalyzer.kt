@@ -1,8 +1,7 @@
 package com.eyeguard.mobile
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Matrix
+import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -22,7 +21,12 @@ class EyeAnalyzer(
     private val session = BlinkSession()
     private val distance = ViewingDistance()
     @Volatile internal var lens: CameraLens? = null
-    private var lastTime = -1L
+    @Volatile internal var previewVisible = false
+    private val adaptive = !BuildConfig.DEBUG || PerformanceTest.adaptive.value
+    private val pacer = FramePacer(adaptive)
+    private val frames = UprightFrame()
+    private var stats: SessionStats? = null
+    private var lastTracking = false
     private var lastReport = -1L
     private var closed = false
 
@@ -44,26 +48,25 @@ class EyeAnalyzer(
         try {
             if (closed) return
             val t = image.imageInfo.timestamp / 1_000_000
-            if (t <= lastTime) return
-            lastTime = t
+            // Skip before bitmap conversion. The finally block still releases CameraX's buffer.
+            if (!pacer.accept(t)) return
+            if (BuildConfig.DEBUG && stats == null) stats = SessionStats(context, adaptive)
             val detector = model ?: createModel().also { model = it }
-            val bitmap = image.toBitmap()
-            val rotation = image.imageInfo.rotationDegrees
-            val upright = if (rotation == 0) bitmap else {
-                val transform = Matrix().apply { postRotate(rotation.toFloat()) }
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, false)
-                    .also { if (it !== bitmap) bitmap.recycle() }
-            }
+            val upright = frames.convert(image)
             val frame = BitmapImageBuilder(upright).build()
             val width = upright.width
             val height = upright.height
             val result = try {
-                detector.detectForVideo(frame, t)
+                val start = if (BuildConfig.DEBUG) SystemClock.elapsedRealtimeNanos() else 0L
+                detector.detectForVideo(frame, t).also {
+                    stats?.record(SystemClock.elapsedRealtimeNanos() - start)
+                }
             } finally {
                 frame.close()
             }
             val eyes = read(result, width, height)
             val face = result.faceLandmarks().firstOrNull().orEmpty()
+            pacer.observedFace(face.isNotEmpty())
             val estimate = distance.update(
                 t, eyes, lens?.focalPixels(image.width, image.height),
                 result.facialTransformationMatrixes().orElse(null)?.firstOrNull(),
@@ -71,9 +74,11 @@ class EyeAnalyzer(
             ) { i -> Point(face[i].x() * width, face[i].y() * height) }
             val reading = session.update(t, eyes)
             val remind = session.reminderDue()
-            if (remind || lastReport < 0 || t - lastReport >= 150) {
+            val reportInterval = if (previewVisible) 150L else 500L
+            if (remind || lastReport < 0 || reading.tracking != lastTracking || t - lastReport >= reportInterval) {
                 report(reading.copy(distance = estimate), remind)
                 lastReport = t
+                lastTracking = reading.tracking
             }
         } catch (e: Exception) {
             android.util.Log.e("EyeGuard", "Could not analyse a camera frame", e)
@@ -100,7 +105,9 @@ class EyeAnalyzer(
 
     override fun close() {
         closed = true
+        frames.close()
         model?.close()
         model = null
+        stats?.finish(pacer.skipped)
     }
 }

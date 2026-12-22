@@ -168,6 +168,38 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         Spacer(Modifier.height(14.dp))
         Text("Video stays on your phone and is never saved.", color = muted,
             fontSize = 13.sp, textAlign = TextAlign.Center)
+        if (BuildConfig.DEBUG) PerformancePanel(state.active)
+    }
+}
+
+@Composable
+private fun PerformancePanel(active: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide performance test" else "Performance test")
+    }
+    if (!expanded) return
+    val adaptive by PerformanceTest.adaptive.collectAsStateWithLifecycle()
+    val summaries by PerformanceTest.summaries.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Adaptive processing", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
+            Switch(checked = adaptive, enabled = !active,
+                onCheckedChange = { PerformanceTest.adaptive.value = it })
+        }
+        Text(if (active) "Stop monitoring to see this session’s results."
+            else "Run one session with this off and another with it on. Keep the phone unplugged and repeat the same activity.",
+            color = muted, fontSize = 14.sp)
+        for (mode in listOf(false, true)) {
+            val summary = summaries[mode] ?: continue
+            HorizontalDivider()
+            Text(if (mode) "Adaptive" else "Full speed", color = pine, fontWeight = FontWeight.SemiBold)
+            Text(summary, color = ink, fontSize = 14.sp, lineHeight = 21.sp)
+        }
+        if (summaries.isNotEmpty())
+            Text("Battery use includes the entire phone. Short tests can show zero change.",
+                color = muted, fontSize = 13.sp)
     }
 }
 

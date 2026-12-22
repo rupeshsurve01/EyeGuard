@@ -52,6 +52,70 @@ minutes. After a reminder, checks pause for 15 tracked minutes. The alert is
 silent and expires after 12 seconds. Its presentation depends on Android
 notification settings. These are prototype settings, not medical thresholds.
 
+## Adaptive processing
+
+While MediaPipe detects a face, EyeGuard checks every new frame delivered to
+the analyzer. A blink, an unclear distance estimate or switching to a reading
+app does not slow the detector down. With no face, the analyzer checks less often.
+
+| Time without a face | Minimum interval between checks |
+| --- | --- |
+| Under 2 seconds | Every new frame |
+| 2 to under 10 seconds | 100 ms |
+| 10 to under 30 seconds | 200 ms |
+| 30 seconds or more | 500 ms |
+
+The camera stays active. EyeGuard releases skipped frames before making a
+bitmap or running MediaPipe. CameraX may also drop frames before the analyzer
+receives them. A processed frame with a face restores full speed immediately.
+After a long absence, the next check can take about half a second plus camera
+and processing delays. Blinks before that check can be missed.
+
+The hidden preview gets fewer UI updates. Tracking changes and reminders
+still report immediately. When rotating tightly packed RGBA frames, EyeGuard
+reuses the temporary input bitmap on the single analysis worker. The model
+receives a separate bitmap that is released after each check.
+
+### Reproduce the scheduling benchmark
+
+From the Android directory, run
+`./gradlew.bat :app:testDebugUnitTest --tests "*FramePacerTest" --rerun-tasks`
+in PowerShell. The test replays 60 seconds of timestamped callbacks at 30 FPS.
+The simulated detector only tells the scheduler whether a face is visible
+when the scheduler accepts a frame.
+
+| Simulated scene | Full speed checks | Adaptive checks | Skipped |
+| --- | ---: | ---: | ---: |
+| Face visible throughout | 1,800 | 1,800 | 0 |
+| Face absent from second 10 until second 50 | 1,800 | 846 | 954 |
+| Face absent throughout | 1,800 | 300 | 1,500 |
+
+These are scheduling decisions. No model, camera or battery is used in this test.
+
+### Compare two runs on a phone
+
+1. Install the debug APK. Scroll to **Performance test**, switch **Adaptive
+   processing** off and start monitoring. Keep the phone unplugged, screen on,
+   brightness fixed and other apps consistent.
+2. For a quick check, face the phone for 10 seconds, leave the frame for 40
+   seconds and return for 10 seconds. Check that tracking resumes, blinks count
+   and the distance marker returns. Stop and open **Performance test**.
+3. Turn adaptive processing on and repeat. The panel keeps the last result
+   for each mode in memory until the app process exits. Release builds always
+   use adaptive processing and hide the panel.
+4. For a battery comparison, repeat with longer matched sessions (e.g. 30
+   minutes each), allow the phone to cool between runs and reverse the order
+   on a second pair. Compare a normal reading session separately from a test
+   with long periods away. Repeat a manual fast-blink count in both modes.
+
+The switch changes only frame sampling. Both runs use the same bitmap reuse
+and UI changes. FPS is completed model checks divided by session time.
+Skipped counts exclude frames dropped by CameraX. CPU seconds are process-wide.
+End PSS is a memory snapshot after closing the detector, not peak memory.
+Battery temperature, percentage and charge difference (where available) are
+for the whole phone. Short sessions may show no measurable battery change.
+Do not infer a battery saving percentage from skipped checks.
+
 ## Viewing distance
 
 The gauge estimates eye-to-front-camera distance in centimetres. It uses the
