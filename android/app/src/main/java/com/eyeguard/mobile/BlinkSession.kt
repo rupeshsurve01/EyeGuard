@@ -36,7 +36,7 @@ class BlinkSession {
     private var tracked = 0L
     private var continuous = 0L
     private val events = ArrayDeque<Long>()
-    private var nextCheck = 300_000L
+    private var reliable = false
 
     private fun resetEyes() {
         baseline = null
@@ -93,11 +93,11 @@ class BlinkSession {
         if (delta != null && (delta > 5000 || delta <= 0)) {
             continuous = 0
             events.clear()
-            nextCheck = 300_000L
             lastBlink = null
         }
+        reliable = eyes != null && delta != null && delta in 1..250 && wasTracking
         if (eyes != null) {
-            if (delta != null && delta in 1..250 && wasTracking) {
+            if (reliable && delta != null) {
                 tracked += delta
                 continuous += delta
             }
@@ -116,11 +116,7 @@ class BlinkSession {
 
     private var wasTracking = false
 
-    // Check at five-minute intervals, waiting 15 tracked minutes after an alert.
-    fun reminderDue(): Boolean {
-        if (!wasTracking || continuous < nextCheck) return false
-        val due = events.size < 50
-        nextCheck = continuous + if (due) 900_000 else 300_000
-        return due
-    }
+    internal fun reminderSample() = BlinkSample(
+        continuous, reliable, events.size, events.count { it > continuous - 120_000 },
+    )
 }

@@ -43,6 +43,9 @@ internal class ViewingDistance {
     private var spanCm: Float? = null
     private var lastValid: Long? = null
     private var displayed: Distance.Estimate? = null
+    // The gauge can hold its number through a blink. Alerts require fresh measurements.
+    var freshCm: Float? = null
+        private set
 
     private fun reset() {
         reference.clear()
@@ -64,6 +67,7 @@ internal class ViewingDistance {
         time: Long, eyes: Eyes?, focalPx: Float?, pose: FloatArray?,
         width: Int, height: Int, landmarkCount: Int, point: (Int) -> Point,
     ): Distance {
+        freshCm = null
         val age = lastValid?.let { time - it }
         if (age != null && age !in 1..1000) reset()
         if (focalPx == null || !focalPx.isFinite() || focalPx <= 0f)
@@ -120,6 +124,7 @@ internal class ViewingDistance {
         recent.addLast(Sample(time, cm))
         if (recent.size < 3 || time - recent.first().time < 150) return Distance.Measuring
         val smooth = median(recent)
+        freshCm = smooth
         val old = displayed
         if (old != null && abs(smooth - old.cm) < 1.25f) return old
         return Distance.Estimate(smooth.roundToInt()).also { displayed = it }

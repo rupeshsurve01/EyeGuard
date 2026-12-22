@@ -47,10 +47,52 @@ total tracked time. Tracking requires consecutive usable frames within 250 ms.
 Video is neither saved nor uploaded. Counts stay in memory and are replaced
 on the next session. No account is needed.
 
-The mobile reminder checks for fewer than 50 detected blinks in five tracked
-minutes. After a reminder, checks pause for 15 tracked minutes. The alert is
-silent and expires after 12 seconds. Its presentation depends on Android
-notification settings. These are prototype settings, not medical thresholds.
+## Smart reminders
+
+Tap **Reminders** in the top right, beside EyeGuard. Debug builds show the
+installed version under the app name. Set the blink target (6-16
+blinks/min), recovery feedback and distance limit (25–45 cm), then tap
+**Save**. Changes apply to a running session. Turning off reminders leaves the
+ongoing camera notification and its Stop button available.
+
+- **Blink** starts with a rolling five-minute average below the chosen target
+  (default 10 blinks/min). After an alert, EyeGuard checks the most recent two
+  tracked minutes and compares them with the rate in that alert.
+- **Recovery** ends follow-ups when the two-minute average reaches the target.
+  EyeGuard can send one improvement message, then waits for five fresh tracked
+  minutes. Turning off recovery messages still ends follow-ups.
+- **Follow-ups** require the five-minute average to remain low. Wait seven
+  tracked minutes after the previous alert if the recent rate improved by at
+  least two blinks/min but is still below target. Otherwise wait three minutes
+  if the rate is below half the target, or five minutes in other cases.
+- **Distance** triggers below the selected limit (default 30 cm) for 30
+  seconds, or below 20 cm for 15 seconds. Invalid or blink-held readings do
+  not count. Moving back resets the relevant timer. A gap between frames over
+  750 ms or more than two seconds without a valid estimate resets both.
+  Distance alerts have a 15-minute cooldown.
+- **Quiet time** applies across all automatic alerts, even after a restart.
+  Alerts are at least two minutes apart. Three alerts within 15 minutes start
+  a 15-minute pause after the third. Distance gets priority in a tie. The app
+  stores preferences and recent alert timestamps locally, without saving
+  measurements or camera frames.
+
+These defaults are adjustable product settings, not medical thresholds.
+Automatic reminders are silent by default, appear in the app over the preview and
+expire after 12 seconds. Android controls how system notifications appear.
+
+1. With the camera off, tap **Reminders** and **Test blink**. Allow notifications
+   if prompted. Swipe down to check the notification panel.
+2. Tap **Test distance**. It replaces the previous test. Samples stay until
+   opened or dismissed and do not change any automatic reminder timers.
+3. If blocked, tap **Notification settings**, enable the app or the affected
+   category and test again. If the sample only appears in the panel, check
+   pop-up or floating notifications for that category. Android keeps existing
+   category settings across app updates.
+
+For a quick device check, set the limit to 45 cm and keep a stable reading
+below it for 30 seconds. Check the distance reminder, move back and confirm
+that a second alert does not arrive immediately. Restore your preferred limit
+afterwards. The automated tests simulate low blink rates and recovery.
 
 ## Adaptive processing
 
@@ -120,8 +162,8 @@ Do not infer a battery saving percentage from skipped checks.
 
 The gauge estimates eye-to-front-camera distance in centimetres. It uses the
 same face landmarks as the blink monitor. No second detector, manual distance
-entry or additional permissions are needed. This version shows a live reading
-only. It does not send distance alerts or save a distance history.
+entry or additional permissions are needed. Distance reminders use fresh
+measurements. EyeGuard does not save a distance history.
 
 - CameraX supplies the selected camera's focal length and sensor geometry.
   EyeGuard accounts for the active area and the analysis stream's aspect ratio

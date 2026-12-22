@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +105,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction: () -> Unit) {
     val data = state.reading
+    val banner by MonitorService.banner.collectAsStateWithLifecycle()
+    var showReminders by rememberSaveable { mutableStateOf(false) }
+    if (showReminders) ReminderDialog { showReminders = false }
     Column(Modifier.fillMaxSize().background(cream).safeDrawingPadding().verticalScroll(rememberScrollState())
         .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -113,14 +117,28 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                 drawCircle(Color(0xFFCCEF9F), size.width*.10f)
             }
             Spacer(Modifier.width(10.dp))
-            Text("EyeGuard", color = ink, fontSize = 23.sp, letterSpacing = (-.7).sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("On device", color = pine, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Column(Modifier.weight(1f)) {
+                Text("EyeGuard", color = ink, fontSize = 23.sp, letterSpacing = (-.7).sp,
+                    fontWeight = FontWeight.Bold)
+                if (BuildConfig.DEBUG) Text("v${BuildConfig.VERSION_NAME}", color = muted, fontSize = 12.sp)
+            }
+            FilledTonalButton(onClick = { showReminders = true },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFFDDEEE5), contentColor = pine),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+            ) { Text("Reminders") }
         }
         Spacer(Modifier.height(20.dp))
         Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1.40f)
             .clip(RoundedCornerShape(28.dp)).background(ink)) {
             if (state.active) CameraPreview() else Landscape()
+            if (state.active) banner?.let { reminder ->
+                Column(Modifier.fillMaxWidth().padding(12.dp)
+                    .background(ink.copy(alpha = .94f), RoundedCornerShape(18.dp)).padding(14.dp)) {
+                    Text(reminder.title, color = Color(0xFFCCEF9F), fontWeight = FontWeight.SemiBold)
+                    Text(reminder.detail, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp)
+                }
+            }
             Row(Modifier.align(Alignment.BottomStart).padding(14.dp)
                 .background(ink.copy(alpha = .88f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,10 +149,13 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
-            Modifier.fillMaxWidth(), color = ink, fontSize = 25.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
-        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
+                Modifier.weight(1f), color = ink, fontSize = 25.sp,
+                fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
+            Text("On device", color = pine, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp))
             .padding(vertical = 21.dp), verticalAlignment = Alignment.CenterVertically) {
             Metric(data.total.toString(), "Blinks")

@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.display.DisplayManager
@@ -45,13 +46,20 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         val state = MutableStateFlow(MonitorState())
         val surface = MutableStateFlow<Preview.SurfaceProvider?>(null)
         private const val STATUS = 101
-        private const val REMINDER = 102
+        internal val banner = MutableStateFlow<Reminder?>(null)
         private const val STOP = "com.eyeguard.mobile.STOP"
     }
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private val store by lazy { ReminderStore(this) }
+    private val reminders by lazy { SmartReminders(store.history()) }
+    private var options = ReminderOptions()
+    private val onSettings = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != "sent" && key != "distanceAt") applyOptions()
+    }
+    private val clearBanner = Runnable { banner.value = null }
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val preview = Preview.Builder().build()
     private val analysis = ImageAnalysis.Builder()
@@ -74,25 +82,28 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finishSession("Screen off · session ended")
     }
-    private val analyzer = EyeAnalyzer(this, { reading, remind ->
+    private val analyzer = EyeAnalyzer(this, { reading, blinkSample, nearLimit ->
         main.post {
             if (running) {
                 val message = if (reading.tracking) "Tracking eyes" else "Looking for your face"
                 state.value = MonitorState(true, reading, message)
                 main.removeCallbacks(expireReading)
                 if (reading.tracking) main.postDelayed(expireReading, 1000)
-                if (remind) showReminder()
+                val near = (reading.distance as? Distance.Estimate)?.cm
+                    ?.takeIf { nearLimit == options.limitCm }
+                val history = reminders.history
+                reminders.evaluate(blinkSample, near, options, System.currentTimeMillis(), ::showReminder)
+                if (history != reminders.history) store.saveHistory(reminders.history)
             }
         }
     }, { main.post { finishSession("Eye tracking failed. Try restarting the session.") } })
 
     override fun onCreate() {
         super.onCreate()
-        notifications.createNotificationChannels(listOf(
-            NotificationChannel("session", "Monitoring session", NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel("blink", "Blink breaks", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { setSound(null, null); enableVibration(false) }
-        ))
+        notifications.createNotificationChannel(
+            NotificationChannel("session", "Monitoring session", NotificationManager.IMPORTANCE_LOW))
+        applyOptions()
+        store.preferences.registerOnSharedPreferenceChangeListener(onSettings)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED)
         displays.registerDisplayListener(this, main)
@@ -103,13 +114,17 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
 
-    private fun showReminder() {
-        if (notifications.areNotificationsEnabled()) {
-            notifications.notify(REMINDER, notification("blink")
-                .setContentTitle("A little blink break?")
-                .setContentText("Look away for a moment and blink gently.")
-                .setAutoCancel(true).setTimeoutAfter(12_000).build())
-        }
+    private fun applyOptions() {
+        options = store.options()
+        analyzer.distanceLimit = options.limitCm.takeIf { options.distance }
+    }
+
+    private fun showReminder(reminder: Reminder): Boolean {
+        if (ReminderNotifications.post(this, reminder) != Delivery.POSTED) return false
+        banner.value = reminder
+        main.removeCallbacks(clearBanner)
+        main.postDelayed(clearBanner, ReminderNotifications.DURATION)
+        return true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -215,6 +230,9 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     }
 
     override fun onDestroy() {
+        store.preferences.unregisterOnSharedPreferenceChangeListener(onSettings)
+        main.removeCallbacks(clearBanner)
+        banner.value = null
         main.removeCallbacks(expireReading)
         if (running) state.value = state.value.copy(active = false, message = "Session complete")
         running = false
@@ -225,7 +243,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         preview.setSurfaceProvider(null)
         worker.execute { analyzer.close() }
         worker.shutdown()
-        notifications.cancel(REMINDER)
+        notifications.cancel(ReminderNotifications.ALERT)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
