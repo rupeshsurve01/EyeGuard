@@ -10,6 +10,7 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.Closeable
+import java.time.ZoneId
 
 // CameraX invokes analyze and the service queues close on the same worker.
 internal class EyeAnalyzer(
@@ -21,7 +22,8 @@ internal class EyeAnalyzer(
     private val session = BlinkSession()
     private val distance = ViewingDistance()
     private val proximity = ProximityTimer()
-    @Volatile var distanceLimit: Int? = null
+    private val daily = DailyAccumulator()
+    @Volatile var reminderOptions = ReminderOptions()
     @Volatile internal var lens: CameraLens? = null
     @Volatile internal var previewVisible = false
     private val adaptive = !BuildConfig.DEBUG || PerformanceTest.adaptive.value
@@ -75,7 +77,11 @@ internal class EyeAnalyzer(
                 width, height, face.size,
             ) { i -> Point(face[i].x() * width, face[i].y() * height) }
             val reading = session.update(t, eyes)
-            val limit = distanceLimit
+            val options = reminderOptions
+            daily.record(session.trackedMs, reading.total, distance.freshCm, options.limitCm,
+                System.currentTimeMillis(), ZoneId.systemDefault())
+            daily.drain(force = !reading.tracking)?.let { StatsStore.record(context, it) }
+            val limit = options.limitCm.takeIf { options.distance }
             val near = proximity.update(t, distance.freshCm, limit)
             val reportInterval = if (previewVisible) 150L else 500L
             if (lastReport < 0 || reading.tracking != lastTracking || t - lastReport >= reportInterval) {
@@ -108,6 +114,7 @@ internal class EyeAnalyzer(
 
     override fun close() {
         closed = true
+        StatsStore.record(context, daily.drain(force = true), finish = true)
         frames.close()
         model?.close()
         model = null

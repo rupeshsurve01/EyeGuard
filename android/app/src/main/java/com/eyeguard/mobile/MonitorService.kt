@@ -116,11 +116,11 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private fun applyOptions() {
         options = store.options()
-        analyzer.distanceLimit = options.limitCm.takeIf { options.distance }
+        analyzer.reminderOptions = options
     }
 
     private fun showReminder(reminder: Reminder): Boolean {
-        if (ReminderNotifications.post(this, reminder) != Delivery.POSTED) return false
+        if (!ReminderNotifications.post(this, reminder).posted) return false
         banner.value = reminder
         main.removeCallbacks(clearBanner)
         main.postDelayed(clearBanner, ReminderNotifications.DURATION)

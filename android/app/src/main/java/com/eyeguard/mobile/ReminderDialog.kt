@@ -102,14 +102,19 @@ private fun ReminderTests() {
     delivery?.let { result ->
         val label = if (selected == ReminderKind.DISTANCE) "Distance" else "Blink"
         val message = when (result) {
-            Delivery.POSTED -> "$label test sent. Swipe down to see it. For a banner, check pop-up settings."
+            Delivery.POSTED -> "$label test sent. No banner? Check pop-up settings or wait 2 minutes before testing again."
+            Delivery.POSTED_BELOW_HIGH -> "$label test sent to the panel. Open ${selected.channel.label} and enable pop-ups or high importance."
             Delivery.APP_BLOCKED -> "Allow EyeGuard notifications, then try again."
             Delivery.CHANNEL_BLOCKED -> "$label notifications are off in Android. Turn them on, then try again."
         }
         Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 8.dp))
         TextButton(onClick = {
             context.startActivity(ReminderNotifications.settings(context, selected, result))
-        }) { Text("Notification settings") }
+            delivery = null
+        }) {
+            Text(if (result == Delivery.APP_BLOCKED) "Notification settings"
+                else "${selected.channel.label} settings")
+        }
     }
 }
 

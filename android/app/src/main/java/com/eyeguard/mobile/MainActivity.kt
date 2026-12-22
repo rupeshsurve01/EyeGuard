@@ -43,10 +43,10 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 
-private val ink = Color(0xFF153F3C)
-private val pine = Color(0xFF09675B)
-private val muted = Color(0xFF4F6864)
-private val cream = Color(0xFFF5F7F2)
+internal val ink = Color(0xFF153F3C)
+internal val pine = Color(0xFF09675B)
+internal val muted = Color(0xFF4F6864)
+internal val cream = Color(0xFFF5F7F2)
 
 class MainActivity : ComponentActivity() {
     private var needsSettings by mutableStateOf(false)
@@ -108,6 +108,8 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
     val banner by MonitorService.banner.collectAsStateWithLifecycle()
     var showReminders by rememberSaveable { mutableStateOf(false) }
     if (showReminders) ReminderDialog { showReminders = false }
+    var showStats by rememberSaveable { mutableStateOf(false) }
+    if (showStats) StatisticsSheet { showStats = false }
     Column(Modifier.fillMaxSize().background(cream).safeDrawingPadding().verticalScroll(rememberScrollState())
         .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +155,17 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
             Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
                 Modifier.weight(1f), color = ink, fontSize = 25.sp,
                 fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
-            Text("On device", color = pine, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            TextButton(onClick = { showStats = true }) {
+                Canvas(Modifier.size(16.dp)) {
+                    listOf(.45f, .9f, .65f).forEachIndexed { i, h ->
+                        val x = size.width * (i + .5f) / 3
+                        drawLine(pine, Offset(x, size.height * (1 - h)), Offset(x, size.height * .92f),
+                            strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
+                Spacer(Modifier.width(7.dp))
+                Text("Statistics")
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp))
