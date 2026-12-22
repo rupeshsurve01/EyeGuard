@@ -48,21 +48,39 @@ internal class ReminderStore(context: Context) {
     }
 }
 
-internal enum class Delivery { POSTED, APP_BLOCKED, CHANNEL_BLOCKED }
+internal enum class Delivery(val posted: Boolean) {
+    POSTED(true), POSTED_BELOW_HIGH(true), APP_BLOCKED(false), CHANNEL_BLOCKED(false)
+}
+
+// Keep Android's channel keys stable so updates respect each user's preferences.
+// Each test gets its own notification slot. Retesting one never replaces the other.
+internal enum class ReminderChannel(val key: String, val label: String, val testId: Int) {
+    BLINK("blink", "Blink breaks", 103),
+    DISTANCE("distance", "Viewing distance", 104),
+}
+
+internal val ReminderKind.channel: ReminderChannel
+    get() = when (this) {
+        ReminderKind.BLINK, ReminderKind.RECOVERY -> ReminderChannel.BLINK
+        ReminderKind.DISTANCE -> ReminderChannel.DISTANCE
+    }
 
 internal object ReminderNotifications {
     const val ALERT = 102
-    private const val TEST = 103
     const val DURATION = 12_000L
 
-    private fun channelId(kind: ReminderKind) = if (kind == ReminderKind.DISTANCE) "distance" else "blink"
+    internal fun channelStatus(importance: Int?): Delivery = when {
+        importance == null || importance == NotificationManager.IMPORTANCE_NONE -> Delivery.CHANNEL_BLOCKED
+        importance < NotificationManager.IMPORTANCE_HIGH -> Delivery.POSTED_BELOW_HIGH
+        else -> Delivery.POSTED
+    }
 
     fun settings(context: Context, kind: ReminderKind, delivery: Delivery): Intent {
         val appOnly = delivery == Delivery.APP_BLOCKED
         return Intent(if (appOnly) Settings.ACTION_APP_NOTIFICATION_SETTINGS
             else Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            if (!appOnly) putExtra(Settings.EXTRA_CHANNEL_ID, channelId(kind))
+            if (!appOnly) putExtra(Settings.EXTRA_CHANNEL_ID, kind.channel.key)
         }
     }
 
@@ -71,16 +89,18 @@ internal object ReminderNotifications {
         if (!manager.areNotificationsEnabled() ||
             (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED)) return Delivery.APP_BLOCKED
-        val id = channelId(reminder.kind)
-        val name = if (reminder.kind == ReminderKind.DISTANCE) "Viewing distance" else "Blink breaks"
+        val channel = reminder.kind.channel
+        val id = channel.key
         return try {
-            if (manager.getNotificationChannel(id) == null) {
+            var actual = manager.getNotificationChannel(id)
+            if (actual == null) {
                 // Request a silent banner for new channels. Existing channels remain user-controlled.
-                manager.createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH)
+                manager.createNotificationChannel(NotificationChannel(id, channel.label, NotificationManager.IMPORTANCE_HIGH)
                     .apply { setSound(null, null); enableVibration(false) })
+                actual = manager.getNotificationChannel(id)
             }
-            if (manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE)
-                return Delivery.CHANNEL_BLOCKED
+            val status = channelStatus(actual?.importance)
+            if (!status.posted) return status
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val notice = Notification.Builder(context, id)
@@ -95,8 +115,8 @@ internal object ReminderNotifications {
                 .setAutoCancel(true)
                 .apply { if (!test) setTimeoutAfter(DURATION) }
                 .build()
-            manager.notify(if (test) TEST else ALERT, notice)
-            Delivery.POSTED
+            manager.notify(if (test) channel.testId else ALERT, notice)
+            status
         } catch (_: SecurityException) {
             Delivery.APP_BLOCKED
         }

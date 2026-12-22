@@ -44,8 +44,40 @@ compensation, low-light filtering or personal blink calibration.
 
 The app reports detected blinks, blinks in the last 60 tracked seconds and
 total tracked time. Tracking requires consecutive usable frames within 250 ms.
-Video is neither saved nor uploaded. Counts stay in memory and are replaced
-on the next session. No account is needed.
+Video is neither saved nor uploaded. Starting a session resets the live display.
+Daily totals carry over between sessions. No account is needed.
+
+## Daily and weekly statistics
+
+Tap **Statistics** next to the session heading, even with the camera off.
+The chart covers today and the previous six local dates. Tap a day to see
+its details, a metric row to plot it, or **Show full week** to combine days.
+
+- **Tracked time** counts the same reliable intervals as the live display.
+  The chart excludes gaps when the face or camera is unavailable.
+- **Blink rate** divides total detected blinks by total tracked minutes.
+  It appears after one tracked minute in the selected period.
+- **Avg. distance** weights estimates by measured time. Both ends of an
+  interval must have a fresh reading. A held gauge value adds no time.
+- **Below limit** counts measured time below the selected distance limit
+  using the setting in effect at that moment. Muting reminders leaves the
+  statistics active. Missing measurements show a dash.
+
+Daily totals live in a private SQLite database on the phone. EyeGuard
+keeps the blink count, tracked time, measured time, distance multiplied
+by duration, and time below the limit. It saves no frames, landmarks or
+individual blink timestamps. A session crossing local midnight splits time
+between dates and assigns each blink to the day the eyes reopen.
+
+The camera worker sends small batches of totals about once per tracked
+second. A separate writer commits roughly every 15 seconds and when the
+session ends. An abrupt process kill can lose the last unsaved batch.
+Each successful write removes dates older than the seven-day window.
+Sessions from versions before 0.1.2 have no stored totals to import.
+
+To check on a phone, track for at least a minute, cover the camera briefly,
+then stop. Check today's totals, start a second session and confirm that
+today includes both. Stop, reopen the app, then check **Show full week**.
 
 ## Smart reminders
 
@@ -73,8 +105,8 @@ ongoing camera notification and its Stop button available.
 - **Quiet time** applies across all automatic alerts, even after a restart.
   Alerts are at least two minutes apart. Three alerts within 15 minutes start
   a 15-minute pause after the third. Distance gets priority in a tie. The app
-  stores preferences and recent alert timestamps locally, without saving
-  measurements or camera frames.
+  stores preferences and recent alert timestamps locally, separately from
+  the daily statistics.
 
 These defaults are adjustable product settings, not medical thresholds.
 Automatic reminders are silent by default, appear in the app over the preview and
@@ -82,12 +114,17 @@ expire after 12 seconds. Android controls how system notifications appear.
 
 1. With the camera off, tap **Reminders** and **Test blink**. Allow notifications
    if prompted. Swipe down to check the notification panel.
-2. Tap **Test distance**. It replaces the previous test. Samples stay until
-   opened or dismissed and do not change any automatic reminder timers.
-3. If blocked, tap **Notification settings**, enable the app or the affected
-   category and test again. If the sample only appears in the panel, check
-   pop-up or floating notifications for that category. Android keeps existing
-   category settings across app updates.
+2. Tap **Test distance**. The panel can now keep one test per category.
+   Retesting a category updates only its own sample. Neither test changes
+   automatic reminder timers.
+3. If only the blink test is in the panel without a banner, tap **Test blink**
+   and **Blink breaks settings**. Check pop-up or floating notifications and
+   importance for that category. **Viewing distance settings** controls the
+   other test. Android keeps category settings across app updates.
+4. To test banners individually, dismiss both samples, wait two minutes
+   and try **Test blink** first with the phone unlocked. Repeat separately
+   for distance. Android may reduce repetitive alerts. High importance
+   allows a banner but does not guarantee that the phone showed it.
 
 For a quick device check, set the limit to 45 cm and keep a stable reading
 below it for 30 seconds. Check the distance reminder, move back and confirm
@@ -163,7 +200,7 @@ Do not infer a battery saving percentage from skipped checks.
 The gauge estimates eye-to-front-camera distance in centimetres. It uses the
 same face landmarks as the blink monitor. No second detector, manual distance
 entry or additional permissions are needed. Distance reminders use fresh
-measurements. EyeGuard does not save a distance history.
+measurements. Only daily aggregates are saved for statistics.
 
 - CameraX supplies the selected camera's focal length and sensor geometry.
   EyeGuard accounts for the active area and the analysis stream's aspect ratio

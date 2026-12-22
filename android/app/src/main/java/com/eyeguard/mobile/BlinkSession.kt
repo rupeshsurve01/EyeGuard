@@ -34,6 +34,7 @@ class BlinkSession {
     private var strong = false
     private var total = 0
     private var tracked = 0L
+    internal val trackedMs: Long get() = tracked
     private var continuous = 0L
     private val events = ArrayDeque<Long>()
     private var reliable = false
