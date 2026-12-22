@@ -20,6 +20,8 @@ class EyeAnalyzer(
 ) : ImageAnalysis.Analyzer, Closeable {
     private var model: FaceLandmarker? = null
     private val session = BlinkSession()
+    private val distance = ViewingDistance()
+    @Volatile internal var lens: CameraLens? = null
     private var lastTime = -1L
     private var lastReport = -1L
     private var closed = false
@@ -33,6 +35,7 @@ class EyeAnalyzer(
             .setMinFacePresenceConfidence(.6f)
             .setMinTrackingConfidence(.6f)
             .setOutputFaceBlendshapes(true)
+            .setOutputFacialTransformationMatrixes(true)
             .build()
         return FaceLandmarker.createFromOptions(context, options)
     }
@@ -52,15 +55,24 @@ class EyeAnalyzer(
                     .also { if (it !== bitmap) bitmap.recycle() }
             }
             val frame = BitmapImageBuilder(upright).build()
-            val eyes = try {
-                read(detector.detectForVideo(frame, t), upright.width, upright.height)
+            val width = upright.width
+            val height = upright.height
+            val result = try {
+                detector.detectForVideo(frame, t)
             } finally {
                 frame.close()
             }
+            val eyes = read(result, width, height)
+            val face = result.faceLandmarks().firstOrNull().orEmpty()
+            val estimate = distance.update(
+                t, eyes, lens?.focalPixels(image.width, image.height),
+                result.facialTransformationMatrixes().orElse(null)?.firstOrNull(),
+                width, height, face.size,
+            ) { i -> Point(face[i].x() * width, face[i].y() * height) }
             val reading = session.update(t, eyes)
             val remind = session.reminderDue()
             if (remind || lastReport < 0 || t - lastReport >= 150) {
-                report(reading, remind)
+                report(reading.copy(distance = estimate), remind)
                 lastReport = t
             }
         } catch (e: Exception) {

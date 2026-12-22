@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -16,6 +17,9 @@ import android.os.Looper
 import android.util.Size
 import android.view.Display
 import android.view.Surface
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
@@ -59,6 +63,14 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         .build()
     private var provider: ProcessCameraProvider? = null
     private var running = false
+    // A camera interruption can stop callbacks entirely, even without a "no face" frame.
+    private val expireReading = Runnable {
+        if (running) {
+            val previous = state.value.reading
+            state.value = MonitorState(true, previous.copy(tracking = false, perMinute = null,
+                distance = Distance.Waiting), "Waiting for camera")
+        }
+    }
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finishSession("Screen off · session ended")
     }
@@ -67,6 +79,8 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
             if (running) {
                 val message = if (reading.tracking) "Tracking eyes" else "Looking for your face"
                 state.value = MonitorState(true, reading, message)
+                main.removeCallbacks(expireReading)
+                if (reading.tracking) main.postDelayed(expireReading, 1000)
                 if (remind) showReminder()
             }
         }
@@ -109,7 +123,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
             val stop = PendingIntent.getService(this, 1, Intent(this, MonitorService::class.java)
                 .setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
             val notice = notification("session").setOngoing(true)
-                .setContentTitle("EyeGuard is monitoring blinks")
+                .setContentTitle("EyeGuard is monitoring blinks and distance")
                 .setContentText("Front camera active · processing on this phone")
                 .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
             if (Build.VERSION.SDK_INT >= 30) {
@@ -133,13 +147,33 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         return START_NOT_STICKY
     }
 
+    @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
+    private fun cameraLens(info: CameraInfo): CameraLens? {
+        // A variable lens or missing characteristics should only disable distance.
+        return try {
+            val camera = Camera2CameraInfo.from(info)
+            val focal = camera.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+                ?.singleOrNull() ?: return null
+            val size = camera.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                ?: return null
+            val pixels = camera.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                ?: return null
+            val active = camera.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                ?: return null
+            CameraLens(focal, size.width, size.height, pixels.width, pixels.height, active.width(), active.height())
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
     private fun startCamera(cameras: ProcessCameraProvider) {
         provider = cameras
         val lens = CameraSelector.DEFAULT_FRONT_CAMERA
         require(cameras.hasCamera(lens))
         onDisplayChanged(Display.DEFAULT_DISPLAY)
-        analysis.setAnalyzer(worker, analyzer)
         val camera = cameras.bindToLifecycle(this, lens, analysis)
+        analyzer.lens = cameraLens(camera.cameraInfo)
+        analysis.setAnalyzer(worker, analyzer)
         camera.cameraInfo.cameraState.observe(this) { status ->
             if (running && status.error != null) {
                 finishSession("Camera interrupted. Start again when it is available.")
@@ -180,6 +214,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(expireReading)
         if (running) state.value = state.value.copy(active = false, message = "Session complete")
         running = false
         unregisterReceiver(screenOff)

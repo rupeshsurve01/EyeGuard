@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -116,7 +117,7 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("On device", color = pine, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
         Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1.40f)
             .clip(RoundedCornerShape(28.dp)).background(ink)) {
             if (state.active) CameraPreview() else Landscape()
@@ -129,8 +130,8 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                 Text(if (state.active) state.message else "Camera off", fontSize = 13.sp, color = Color.White)
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Blink monitor",
+        Spacer(Modifier.height(18.dp))
+        Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
             Modifier.fillMaxWidth(), color = ink, fontSize = 25.sp,
             fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
         Spacer(Modifier.height(12.dp))
@@ -142,7 +143,9 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
             DividerLine()
             Metric(String.format(Locale.ROOT, "%02d:%02d", data.seconds / 60, data.seconds % 60), "Tracked")
         }
-        Spacer(Modifier.height(17.dp))
+        Spacer(Modifier.height(10.dp))
+        DistanceGauge(if (state.active) data.distance else Distance.Waiting)
+        Spacer(Modifier.height(14.dp))
         val hint = when {
             state.active && !data.tracking -> "Keep both eyes in view with light on your face."
             state.active && data.perMinute == null -> "The minute count appears after 60 seconds of steady tracking."
@@ -151,8 +154,8 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
             state.message != "Ready to start" -> state.message
             else -> "The front camera stays on when you switch apps. Stop from the notification or turn off the screen."
         }
-        Text(hint, Modifier.fillMaxWidth(), color = muted, fontSize = 15.sp, lineHeight = 22.sp)
-        Spacer(Modifier.height(26.dp))
+        Text(hint, Modifier.fillMaxWidth(), color = muted, fontSize = 15.sp, lineHeight = 22.sp, minLines = 2)
+        Spacer(Modifier.height(18.dp))
         Button(onClick = onAction, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (state.active) ink else pine),
             shape = RoundedCornerShape(18.dp)) {
@@ -165,6 +168,44 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         Spacer(Modifier.height(14.dp))
         Text("Video stays on your phone and is never saved.", color = muted,
             fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun DistanceGauge(distance: Distance) {
+    val cm = (distance as? Distance.Estimate)?.cm
+    val caption = when (distance) {
+        Distance.Waiting -> "Estimate from the front camera"
+        Distance.Unsupported -> "Lens details unavailable"
+        Distance.Align -> "Look straight at the camera"
+        Distance.Measuring -> "Hold steady for a moment"
+        is Distance.Estimate -> "Eye to camera · 0–150 cm"
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp))
+        .padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Viewing distance", Modifier.weight(1f), color = ink, fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold)
+            Text(if (cm == null) "— cm" else "≈ $cm cm", color = pine, fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold)
+        }
+        Canvas(Modifier.fillMaxWidth().height(26.dp)) {
+            val inset = 7.dp.toPx()
+            val start = Offset(inset, center.y)
+            val end = Offset(size.width - inset, center.y)
+            val stroke = 5.dp.toPx()
+            drawLine(Color(0xFFE2EAE5), start, end, stroke, cap = StrokeCap.Round)
+            for (i in 1..5) {
+                drawCircle(Color(0xFFAAC2BB), 1.5.dp.toPx(), Offset(inset + (end.x - inset) * i / 6, center.y))
+            }
+            if (cm != null) {
+                val marker = Offset(inset + (end.x - inset) * cm / 150f, center.y)
+                drawLine(pine, start, marker, stroke, cap = StrokeCap.Round)
+                drawCircle(pine, inset, marker)
+                drawCircle(Color(0xFFCCEF9F), 4.dp.toPx(), marker)
+            }
+        }
+        Text(caption, color = muted, fontSize = 13.sp, lineHeight = 17.sp)
     }
 }
 

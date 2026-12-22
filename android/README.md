@@ -39,8 +39,8 @@ distribution. Validate camera behaviour on real devices before release.
 The detector compares both eye closure scores with perpendicular eyelid gaps
 from 12 landmarks. A blink needs a closure and a reopening. The first Android
 version shares the model and geometry with the desktop version but has a
-simpler temporal detector. It does not yet include desktop pitch compensation,
-low-light filtering, personal calibration or viewing distance.
+simpler temporal detector. It does not yet include desktop blink pitch
+compensation, low-light filtering or personal blink calibration.
 
 The app reports detected blinks, blinks in the last 60 tracked seconds and
 total tracked time. Tracking requires consecutive usable frames within 250 ms.
@@ -51,6 +51,37 @@ The mobile reminder checks for fewer than 50 detected blinks in five tracked
 minutes. After a reminder, checks pause for 15 tracked minutes. The alert is
 silent and expires after 12 seconds. Its presentation depends on Android
 notification settings. These are prototype settings, not medical thresholds.
+
+## Viewing distance
+
+The gauge estimates eye-to-front-camera distance in centimetres. It uses the
+same face landmarks as the blink monitor. No second detector, manual distance
+entry or additional permissions are needed. This version shows a live reading
+only. It does not send distance alerts or save a distance history.
+
+- CameraX supplies the selected camera's focal length and sensor geometry.
+  EyeGuard accounts for the active area and the analysis stream's aspect ratio
+  before rotating the image. It assumes a centred crop and default zoom.
+- Look straight at the camera with both eyes visible. During the first half
+  second or more, EyeGuard uses both iris widths and an assumed 11.7 mm iris
+  diameter to estimate the span between the outer eye corners. That span is
+  learned again after a gap of more than one second without a valid sample.
+- The estimate is focal length in pixels × learned span in cm / projected
+  eye-corner span in pixels, with compensation for mild head turns. A rolling
+  median and a small dead band reduce jitter. A blink can hold the last
+  estimate for 400 ms. Losing the face clears the marker and leaves the scale.
+- The gauge covers 0–150 cm. Estimates outside 5–150 cm, poor iris detail,
+  cropped eyes or large head turns can leave it blank. These are numerical
+  limits, not a validated measurement range. Cameras with missing metadata or
+  multiple reported focal lengths show **Lens details unavailable**. Blink
+  monitoring continues independently.
+
+For a device check, compare the displayed value at 20, 30 and 45 cm with a
+ruler measured from the front camera to eye level. Repeat in portrait and
+landscape. Check that a blink keeps the marker steady and covering the camera
+clears it. Note missed readings as well as errors. Differences in iris size,
+camera processing and head angle can bias the estimate. This is a camera
+estimate, not a depth sensor or a medical measurement.
 
 Unit tests use synthetic observations. Measure missed and extra blinks against
 manual labels, camera availability across app switches, battery drain and heat

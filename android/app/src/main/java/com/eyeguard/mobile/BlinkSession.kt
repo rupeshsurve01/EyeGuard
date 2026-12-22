@@ -23,6 +23,7 @@ data class Reading(
     val seconds: Long = 0,
     val perMinute: Int? = null,
     val tracking: Boolean = false,
+    val distance: Distance = Distance.Waiting,
 )
 
 class BlinkSession {
