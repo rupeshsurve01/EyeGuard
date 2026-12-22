@@ -74,7 +74,9 @@ class ViewingDistanceTest {
 
     @Test fun blinkHoldsBrieflyButDoesNotRenewReading() {
         warmUp()
+        assertNotNull(estimator.freshCm)
         assertEquals(Distance.Estimate(36), frame(900, eyes = closed))
+        assertNull(estimator.freshCm)
         assertEquals(Distance.Measuring, frame(1150, eyes = closed))
     }
 

@@ -12,14 +12,16 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.Closeable
 
 // CameraX invokes analyze and the service queues close on the same worker.
-class EyeAnalyzer(
+internal class EyeAnalyzer(
     private val context: Context,
-    private val report: (Reading, Boolean) -> Unit,
+    private val report: (Reading, BlinkSample, Int?) -> Unit,
     private val failure: () -> Unit,
 ) : ImageAnalysis.Analyzer, Closeable {
     private var model: FaceLandmarker? = null
     private val session = BlinkSession()
     private val distance = ViewingDistance()
+    private val proximity = ProximityTimer()
+    @Volatile var distanceLimit: Int? = null
     @Volatile internal var lens: CameraLens? = null
     @Volatile internal var previewVisible = false
     private val adaptive = !BuildConfig.DEBUG || PerformanceTest.adaptive.value
@@ -73,10 +75,11 @@ class EyeAnalyzer(
                 width, height, face.size,
             ) { i -> Point(face[i].x() * width, face[i].y() * height) }
             val reading = session.update(t, eyes)
-            val remind = session.reminderDue()
+            val limit = distanceLimit
+            val near = proximity.update(t, distance.freshCm, limit)
             val reportInterval = if (previewVisible) 150L else 500L
-            if (remind || lastReport < 0 || reading.tracking != lastTracking || t - lastReport >= reportInterval) {
-                report(reading.copy(distance = estimate), remind)
+            if (lastReport < 0 || reading.tracking != lastTracking || t - lastReport >= reportInterval) {
+                report(reading.copy(distance = estimate), session.reminderSample(), limit.takeIf { near })
                 lastReport = t
                 lastTracking = reading.tracking
             }

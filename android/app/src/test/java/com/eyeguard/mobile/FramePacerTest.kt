@@ -92,7 +92,7 @@ class FramePacerTest {
                     else -> open
                 }
                 reading = session.update(t, eyes)
-                assertFalse(session.reminderDue())
+                assertTrue(session.reminderSample().trackedMs < 300_000)
             }
             assertEquals(1, reading.total)
             assertEquals(0L, reading.seconds)

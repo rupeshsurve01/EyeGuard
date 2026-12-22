@@ -66,26 +66,33 @@ class BlinkSessionTest {
         assertEquals(1, session.update(67_100, open).total)
     }
 
-    @Test fun reminderWaitsFiveMinutesAndHasCooldown() {
+    @Test fun reminderWaitsFiveMinutesAndOnlyUsesTrackedTime() {
+        val policy = SmartReminders()
+        val alerts = mutableListOf<Reminder>()
+        fun step(t: Long, eyes: Eyes?) {
+            session.update(t, eyes)
+            policy.evaluate(session.reminderSample(), null, ReminderOptions(), t, alerts::add)
+        }
         for (t in 0L until 300_000L step 200) {
-            session.update(t, open)
-            assertFalse(session.reminderDue())
+            step(t, open)
         }
-        session.update(300_000, open)
-        assertTrue(session.reminderDue())
-        for (t in 300_200L until 1_200_000L step 200) {
-            session.update(t, open)
-            assertFalse(session.reminderDue())
-        }
-        session.update(1_200_000, open)
-        assertTrue(session.reminderDue())
+        assertTrue(alerts.isEmpty())
+        step(300_000, open)
+        assertEquals(1, alerts.size)
+        for (t in 300_200L..500_000L step 200) step(t, null)
+        step(500_200, open)
+        assertEquals(0L, session.reminderSample().trackedMs)
+        assertEquals(1, alerts.size)
     }
 
     @Test fun tenPerMinuteDoesNotTrigger() {
         for (t in 0L..300_000L step 100)
             session.update(t, if (t % 6000 == 3000L) shut else open)
         assertEquals(50, session.update(300_100, open).total)
-        assertFalse(session.reminderDue())
+        assertEquals(20, session.reminderSample().twoMinuteCount)
+        SmartReminders().evaluate(session.reminderSample(), null, ReminderOptions(), 300_100) {
+            error("At the target rate no alert should be posted")
+        }
     }
 
     @Test fun geometryIsIndependentOfScaleAndRoll() {
