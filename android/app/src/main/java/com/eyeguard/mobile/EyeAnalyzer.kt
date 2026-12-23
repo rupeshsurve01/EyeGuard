@@ -15,14 +15,14 @@ import java.time.ZoneId
 // CameraX invokes analyze and the service queues close on the same worker.
 internal class EyeAnalyzer(
     private val context: Context,
+    private val session: BlinkSession,
+    private val daily: DailyAccumulator,
     private val report: (Reading, BlinkSample, Int?, Lighting) -> Unit,
     private val failure: () -> Unit,
 ) : ImageAnalysis.Analyzer, Closeable {
     private var model: FaceLandmarker? = null
-    private val session = BlinkSession()
     private val distance = ViewingDistance()
     private val proximity = ProximityTimer()
-    private val daily = DailyAccumulator()
     @Volatile var reminderOptions = ReminderOptions()
     @Volatile internal var lens: CameraLens? = null
     @Volatile internal var previewVisible = false
@@ -132,6 +132,7 @@ internal class EyeAnalyzer(
 
     override fun close() {
         closed = true
+        session.pause()
         StatsStore.record(context, daily.drain(force = true), finish = true)
         frames.close()
         light.close()
