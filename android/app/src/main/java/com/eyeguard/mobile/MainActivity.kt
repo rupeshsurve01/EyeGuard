@@ -124,7 +124,7 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                     fontWeight = FontWeight.Bold)
                 if (BuildConfig.DEBUG) Text("v${BuildConfig.VERSION_NAME}", color = muted, fontSize = 12.sp)
             }
-            FilledTonalButton(onClick = { showReminders = true },
+            FilledTonalButton(onClick = { showReminders = true }, enabled = !state.active || !data.calibration.active,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = Color(0xFFDDEEE5), contentColor = pine),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -150,12 +150,12 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                 Text(if (state.active) state.message else "Camera off", fontSize = 13.sp, color = Color.White)
             }
         }
-        Spacer(Modifier.height(18.dp))
+        if (state.active) BlinkCalibrationControls(data) else Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
                 Modifier.weight(1f), color = ink, fontSize = 25.sp,
                 fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
-            TextButton(onClick = { showStats = true }) {
+            TextButton(onClick = { showStats = true }, enabled = !state.active || !data.calibration.active) {
                 Canvas(Modifier.size(16.dp)) {
                     listOf(.45f, .9f, .65f).forEachIndexed { i, h ->
                         val x = size.width * (i + .5f) / 3
@@ -180,8 +180,11 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         DistanceGauge(if (state.active) data.distance else Distance.Waiting)
         Spacer(Modifier.height(14.dp))
         val hint = when {
+            state.active && data.calibration.active -> "Practice blinks and time are excluded from statistics and reminders."
             state.active && !data.tracking -> "Keep both eyes in view with light on your face."
-            state.active && data.perMinute == null -> "The minute count appears after 60 seconds of steady tracking."
+            state.active && data.perMinute == null && data.seconds >= 60 ->
+                "The minute count restarted after calibration or a tracking gap. ${data.minuteWaitSeconds}s left."
+            state.active && data.perMinute == null -> "Last minute will appear in ${data.minuteWaitSeconds}s of tracking."
             state.active -> "You can switch apps. Stop from the notification or turn off the screen."
             needsSettings -> "Allow the camera and session notifications in Settings. Then return here and tap Start."
             state.message != "Ready to start" -> state.message
@@ -202,6 +205,83 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         Text("Video stays on your phone and is never saved.", color = muted,
             fontSize = 13.sp, textAlign = TextAlign.Center)
         if (BuildConfig.DEBUG) PerformancePanel(state.active)
+    }
+}
+
+@Composable
+private fun BlinkCalibrationControls(reading: Reading) {
+    val calibration = reading.calibration
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    fun send(command: CalibrationCommand) {
+        MonitorService.calibrationCommands.tryEmit(command)
+        confirm = false
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Personalise blink detection") },
+            text = {
+                Text("Hold your phone at eye level. Look ahead and blink gently, one at a time. EyeGuard needs 3 clear blinks in about 12 seconds and can give you 8 more seconds. Settings last until monitoring stops.")
+            },
+            confirmButton = {
+                Button(enabled = reading.tracking, onClick = { send(CalibrationCommand.START) }) {
+                    Text(if (reading.tracking) "Start calibration" else "Waiting for eyes")
+                }
+            },
+            dismissButton = {
+                if (calibration.calibrated) {
+                    TextButton(onClick = { send(CalibrationCommand.RESET) }) { Text("Reset to default") }
+                } else TextButton(onClick = { confirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val label = when {
+                calibration.active && !reading.tracking -> "Face the camera"
+                calibration.active -> "${calibration.clearBlinks.coerceAtMost(3)} of 3 clear blinks"
+                calibration.failed && calibration.calibrated -> "Previous calibration active"
+                calibration.failed -> "Using default settings"
+                calibration.calibrated -> "Personalised for this session"
+                else -> "Blink calibration"
+            }
+            Text(label, Modifier.weight(1f), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            if (calibration.active) {
+                val prefix = if (calibration.extraTime) "Extra " else ""
+                Text("$prefix${calibration.secondsLeft}s", color = pine, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { send(CalibrationCommand.CANCEL) }) { Text("Cancel") }
+            } else {
+                TextButton(onClick = { confirm = true }, enabled = reading.tracking || calibration.calibrated) {
+                    Text(when {
+                        calibration.failed -> "Try again"
+                        calibration.calibrated -> "Recalibrate"
+                        else -> "Calibrate"
+                    })
+                }
+            }
+        }
+        if (calibration.active) {
+            LinearProgressIndicator(progress = { calibration.clearBlinks.coerceAtMost(3) / 3f },
+                modifier = Modifier.fillMaxWidth(), color = pine, trackColor = Color(0xFFDDEEE5))
+        }
+        if (calibration.active || calibration.failed) {
+            val tip = when (calibration.issue) {
+                CalibrationIssue.TRACKING ->
+                    "Keep both eyes in view. Clear tracking for ${calibration.usableSeconds} of 9 seconds."
+                CalibrationIssue.SLOW_FRAMES -> "Camera frames are too far apart. Try brighter light and close busy apps."
+                CalibrationIssue.REST -> "Eye opening is hard to measure. Raise the phone to eye level and look ahead."
+                CalibrationIssue.NOISE -> if (calibration.failed)
+                    "Readings varied during calibration. For a steadier reading, hold the phone still in even light."
+                    else "Hold the phone still and look ahead between blinks."
+                CalibrationIssue.INTERRUPTED -> "Camera interrupted. Restart calibration."
+                CalibrationIssue.BLINKS -> if (calibration.failed)
+                    "Detected ${calibration.clearBlinks} of 3 clear blinks. Try slower blinks and fully reopen both eyes."
+                    else "Blink gently, then fully reopen both eyes before the next blink."
+                null -> "Keep looking ahead while EyeGuard checks your readings."
+            }
+            Text(tip,
+                Modifier.padding(top = 6.dp), color = muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
     }
 }
 

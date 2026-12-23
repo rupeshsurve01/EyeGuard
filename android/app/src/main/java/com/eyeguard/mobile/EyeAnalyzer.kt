@@ -34,6 +34,13 @@ internal class EyeAnalyzer(
     private var lastReport = -1L
     private var closed = false
 
+    // Commands run on the same executor as analyze(), including during camera rebinds.
+    fun calibrate(command: CalibrationCommand) {
+        if (closed || (command == CalibrationCommand.CANCEL && !session.calibrating)) return
+        session.calibrate(command)
+        lastReport = -1L
+    }
+
     private fun createModel(): FaceLandmarker {
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
@@ -76,15 +83,19 @@ internal class EyeAnalyzer(
                 result.facialTransformationMatrixes().orElse(null)?.firstOrNull(),
                 width, height, face.size,
             ) { i -> Point(face[i].x() * width, face[i].y() * height) }
+            if (session.calibrating && !previewVisible) calibrate(CalibrationCommand.CANCEL)
+            val practice = session.calibrating
             val reading = session.update(t, eyes)
             val options = reminderOptions
-            daily.record(session.trackedMs, reading.total, distance.freshCm, options.limitCm,
+            val measured = if (practice) null else distance.freshCm
+            daily.record(session.trackedMs, reading.total, measured, options.limitCm,
                 System.currentTimeMillis(), ZoneId.systemDefault())
-            daily.drain(force = !reading.tracking)?.let { StatsStore.record(context, it) }
-            val limit = options.limitCm.takeIf { options.distance }
-            val near = proximity.update(t, distance.freshCm, limit)
+            daily.drain(force = practice || !reading.tracking)?.let { StatsStore.record(context, it) }
+            val limit = options.limitCm.takeIf { options.distance && !practice }
+            val near = proximity.update(t, measured, limit)
             val reportInterval = if (previewVisible) 150L else 500L
-            if (lastReport < 0 || reading.tracking != lastTracking || t - lastReport >= reportInterval) {
+            if (lastReport < 0 || practice != session.calibrating ||
+                reading.tracking != lastTracking || t - lastReport >= reportInterval) {
                 report(reading.copy(distance = estimate), session.reminderSample(), limit.takeIf { near })
                 lastReport = t
                 lastTracking = reading.tracking

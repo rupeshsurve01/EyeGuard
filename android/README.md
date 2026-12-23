@@ -37,15 +37,60 @@ distribution. Validate camera behaviour on real devices before release.
 ## What the numbers mean
 
 The detector compares both eye closure scores with perpendicular eyelid gaps
-from 12 landmarks. A blink needs a closure and a reopening. The first Android
-version shares the model and geometry with the desktop version but has a
-simpler temporal detector. It does not yet include desktop blink pitch
-compensation, low-light filtering or personal blink calibration.
+from 12 landmarks. A blink needs a closure and a reopening. Android shares
+the model and geometry with the desktop version. The Android detector has
+its own optional calibration and does not include the desktop pitch
+compensation or low-light filtering.
 
 The app reports detected blinks, blinks in the last 60 tracked seconds and
 total tracked time. Tracking requires consecutive usable frames within 250 ms.
 Video is neither saved nor uploaded. Starting a session resets the live display.
 Daily totals carry over between sessions. No account is needed.
+
+## Personal blink calibration
+
+1. Start monitoring and wait for **Tracking eyes**. Tap **Calibrate**
+   under the preview, then **Start calibration**.
+2. Hold the phone at eye level, look ahead and blink gently. Fully reopen
+   your eyes between blinks. Watch the live count reach **3 of 3** and
+   keep looking ahead. The 12-second exercise can extend by up to 8 seconds
+   for extra samples. Keep the app open.
+3. Look for **Personalised for this session**. Tap **Recalibrate** to try
+   again or **Reset to default** to remove the profile. Stopping monitoring
+   clears the profile automatically. Leaving the preview cancels an exercise.
+   If a retry fails, **Previous calibration active** means you can continue
+   using the last successful profile. **Using default settings** means no
+   profile has been accepted in this session.
+
+EyeGuard measures each eye's typical open gap, resting closure score and
+change in score during blinks. A fit needs at least nine seconds of
+usable tracking and three separate two-eye closures followed by reopenings.
+The score and eyelid movement can peak in adjacent frames up to 120 ms
+apart. Strong scores can qualify with a smaller gap change. Both eyes
+must still narrow. The app uses eyelid gaps to select likely open-eye
+frames for the resting score and noise check. It uses the complete sequence
+to find blinks and rejects sustained closures, noisy baselines and interrupted
+cycles.
+
+If progress stalls, check the tip beneath the counter. For incomplete
+tracking, keep both eyes in view. For a slow camera or unstable readings,
+try steady light from the front. If the counter stays at zero with steady
+tracking, try slightly slower blinks and open both eyes fully between them.
+The live count is an estimate updated as the resting measurements settle.
+After calibration, the additional weak-blink check requires both eyelid gaps
+to narrow and both scores to rise relative to their own open-eye references.
+
+Practice frames contribute no blinks, tracked time or distance time to the
+statistics. The distance reminder timer restarts, and after a full exercise
+the rolling blink windows start fresh. The countdown for **Last minute**
+uses fresh tracked time and pauses if tracking is lost. **Tracked** shows
+the whole session, including time before calibration. Calibration samples are discarded
+after the exercise. The app never writes a calibration profile to disk.
+
+For a quick device check, manually count ten blinks before calibration and
+ten after, comparing the change in the counter for each group. During the
+countdown, check that blinks and tracked time stay fixed. Test winks and
+head movements separately to check for false counts.
 
 ## Daily and weekly statistics
 

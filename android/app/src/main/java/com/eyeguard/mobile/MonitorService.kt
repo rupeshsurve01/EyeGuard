@@ -31,6 +31,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
@@ -47,6 +48,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         val surface = MutableStateFlow<Preview.SurfaceProvider?>(null)
         private const val STATUS = 101
         internal val banner = MutableStateFlow<Reminder?>(null)
+        internal val calibrationCommands = MutableSharedFlow<CalibrationCommand>(extraBufferCapacity = 1)
         private const val STOP = "com.eyeguard.mobile.STOP"
     }
 
@@ -103,6 +105,11 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         notifications.createNotificationChannel(
             NotificationChannel("session", "Monitoring session", NotificationManager.IMPORTANCE_LOW))
         applyOptions()
+        lifecycleScope.launch {
+            calibrationCommands.collect { command ->
+                if (running) worker.execute { analyzer.calibrate(command) }
+            }
+        }
         store.preferences.registerOnSharedPreferenceChangeListener(onSettings)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -200,6 +207,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
                 if (!running) return@collect
                 analyzer.previewVisible = target != null
                 if (target == null) {
+                    worker.execute { analyzer.calibrate(CalibrationCommand.CANCEL) }
                     cameras.unbind(preview)
                     preview.setSurfaceProvider(null)
                 } else {
