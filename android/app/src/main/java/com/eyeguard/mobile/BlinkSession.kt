@@ -46,6 +46,18 @@ class BlinkSession {
     private val events = ArrayDeque<Long>()
     private var reliable = false
 
+    // Preserve session totals and the accepted profile, never bridge a lock
+    // with a pending blink, calibration exercise or pre-lock reminder window.
+    internal fun pause() {
+        if (calibrating) calibration.command(CalibrationCommand.CANCEL)
+        previous = null
+        wasTracking = false
+        reliable = false
+        detector.reset(clearCooldown = true)
+        continuous = 0
+        events.clear()
+    }
+
     fun update(t: Long, eyes: Eyes?, pitch: Float? = null): Reading {
         if (calibrating) {
             calibration.collect(t, eyes)

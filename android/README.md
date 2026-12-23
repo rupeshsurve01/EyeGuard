@@ -23,7 +23,8 @@ distribution. Validate camera behaviour on real devices before release.
 
 ## Try a session
 
-1. Tap **Start monitoring**. Allow camera access and notifications so the active
+1. Leave **Automatic monitoring** off and tap **Start monitoring**.
+   Allow camera access and notifications so the active
    session and its Stop control are visible. There is no microphone permission.
 2. Face the camera. Check that tracking starts and count ten natural blinks
    manually. Compare the total, then try a wink and a long closure separately.
@@ -33,6 +34,49 @@ distribution. Validate camera behaviour on real devices before release.
    a minute and check that tracked time advanced. Try rotating the phone.
 5. Tap **Stop** in the notification. Check that the camera indicator disappears.
    Repeat using the in-app button and then by switching off the screen.
+
+## Automatic monitoring
+
+Turn on **Automatic monitoring** once on the home screen. This starts
+monitoring immediately after camera and notification permissions are granted.
+The default is off. Use **Stop** in the notification, **Stop monitoring** in
+the app or the switch to end the session and turn off automatic monitoring.
+
+- The camera foreground service stays visible through a session notification.
+  Switching apps or removing EyeGuard from Recents keeps automatic mode active.
+  In manual mode removing the task or turning off the screen ends the session.
+- On screen off the service unbinds CameraX, closes the detector and flushes
+  pending statistics. It releases the camera while the phone is locked.
+  Screen wake, display-on and user-present events trigger a check of power
+  and lock state. Only an interactive, unlocked phone can resume capture.
+  If the lock screen is still clearing, the service checks again with
+  increasing delays up to two seconds. A five-second fallback using the
+  main thread's uptime clock covers missed wake events without waking a
+  sleeping phone. Returning to the app also rechecks a paused session.
+- Unlocking starts a fresh camera analysis stream for the same session.
+  The blink total, tracked time and accepted calibration survive. A pending
+  blink, unfinished calibration, rolling rates and proximity timer reset.
+  The shared reminder cooldown still applies.
+- After a reboot, tap **Resume automatic monitoring** in the notification
+  to restart the service without opening the app. Android restricts camera
+  service launches from boot broadcasts. The receiver only posts a notification.
+  If Android terminates the service or the app is force-stopped, reopening
+  EyeGuard may be necessary. The app checks the saved setting on launch.
+
+### Check on a phone
+
+1. Enable automatic monitoring. Switch to a reading app and lock the phone.
+   Check that the camera indicator clears and the notification says paused.
+2. Wake the lock screen and wait ten seconds without unlocking. The camera
+   should stay off. Unlock directly to the reading app. Check that the camera
+   indicator returns and the session notification changes from paused to
+   monitoring. Repeat with a quick unlock and with EyeGuard in front.
+3. Repeat with EyeGuard removed from Recents. Verify that the blink total is
+   retained and tracked time excludes the locked interval.
+4. Restart the phone with automatic monitoring enabled. Confirm that the
+   camera stays off until the resume notification is tapped.
+5. Tap **Stop** in the notification while paused. Unlock, lock and unlock again.
+   The camera should stay off. Check that the switch is now off.
 
 ## What the numbers mean
 

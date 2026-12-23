@@ -30,6 +30,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,7 @@ data class MonitorState(
     val active: Boolean = false,
     val reading: Reading = Reading(),
     val message: String = "Ready to start",
+    val paused: Boolean = false,
 )
 
 class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
@@ -72,21 +74,44 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
         .build()
     private var provider: ProcessCameraProvider? = null
-    private var running = false
-    // A camera interruption can stop callbacks entirely, even without a "no face" frame.
+    private val session = BlinkSession()
+    private val daily = DailyAccumulator()
+    private var capture = Capture.STOPPED
+    private var automatic = false
+    private var cameraState: LiveData<CameraState>? = null
+    @Volatile private var analyzer: EyeAnalyzer? = null
+
     private val expireReading = Runnable {
-        if (running) {
+        if (capture == Capture.ACTIVE) {
             val previous = state.value.reading
             state.value = MonitorState(true, previous.copy(tracking = false, perMinute = null,
                 distance = Distance.Waiting), "Waiting for camera")
         }
     }
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = finishSession("Screen off · session ended")
+
+    private val unlockWatch: UnlockWatch = UnlockWatch(
+        post = { task, delay -> main.postDelayed(task, delay) },
+        remove = { main.removeCallbacks(it) },
+        check = {
+            if (capture == Capture.PAUSED) updateScreen()
+            capture
+        },
+    )
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> updateScreen(screenOff = true)
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> unlockWatch.wake()
+            }
+        }
     }
-    private val analyzer = EyeAnalyzer(this, { reading, blinkSample, nearLimit, lighting ->
-        main.post {
-            if (running) {
+
+    private fun newAnalyzer(): EyeAnalyzer {
+        lateinit var owner: EyeAnalyzer
+        owner = EyeAnalyzer(this, session, daily, { reading, blinkSample, nearLimit, lighting ->
+            main.post {
+                // A result can arrive after a lock, or even after a subsequent unlock.
+                if (analyzer !== owner) return@post
                 val message = when {
                     lighting == Lighting.TOO_DARK -> "Too dark · Add light"
                     !reading.tracking -> "Looking for your face"
@@ -102,8 +127,12 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
                 reminders.evaluate(blinkSample, near, options, System.currentTimeMillis(), ::showReminder)
                 if (history != reminders.history) store.saveHistory(reminders.history)
             }
-        }
-    }, { main.post { finishSession("Eye tracking failed. Try restarting the session.") } })
+        }, { main.post {
+            if (analyzer === owner) finishSession("Eye tracking failed. Try restarting the session.")
+        } })
+        owner.reminderOptions = options
+        return owner
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -112,12 +141,18 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         applyOptions()
         lifecycleScope.launch {
             calibrationCommands.collect { command ->
-                if (running) worker.execute { analyzer.calibrate(command) }
+                analyzer?.let { current -> worker.execute { current.calibrate(command) } }
             }
         }
         store.preferences.registerOnSharedPreferenceChangeListener(onSettings)
-        ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
-            ContextCompat.RECEIVER_NOT_EXPORTED)
+        lifecycleScope.launch {
+            surface.collect { target -> if (cameraState != null) attachPreview(target) }
+        }
+        ContextCompat.registerReceiver(this, screenEvents, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         displays.registerDisplayListener(this, main)
     }
 
@@ -128,7 +163,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private fun applyOptions() {
         options = store.options()
-        analyzer.reminderOptions = options
+        analyzer?.reminderOptions = options
     }
 
     private fun showReminder(reminder: Reminder): Boolean {
@@ -139,39 +174,121 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         return true
     }
 
+    private fun statusNotice(): Notification {
+        val stop = PendingIntent.getService(this, 1, Intent(this, MonitorService::class.java)
+            .setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        val paused = capture == Capture.PAUSED
+        return notification("session").setOngoing(true).setOnlyAlertOnce(true)
+            .setContentTitle(if (paused) "EyeGuard paused" else "EyeGuard is monitoring blinks and distance")
+            .setContentText(when {
+                paused -> "Camera off · Resumes when you unlock"
+                automatic -> "Front camera active · Pauses on lock"
+                else -> "Front camera active · Processing on this phone"
+            })
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent == null || intent.action == STOP) {
+            if (intent?.action == STOP) automaticMonitoring = false
             finishSession()
             return START_NOT_STICKY
         }
-        if (running) return START_NOT_STICKY
+        if (intent.action == RESUME_AUTO && !automaticMonitoring) {
+            if (capture == Capture.STOPPED) stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!canMonitor()) {
+            finishSession("Allow camera access and notifications to start.")
+            return START_NOT_STICKY
+        }
+        val enable = intent.action == ENABLE_AUTO || automaticMonitoring
+        if (capture != Capture.STOPPED) {
+            if (enable && !automatic) {
+                automatic = true
+                automaticMonitoring = true
+                refreshNotice()
+            }
+            if (capture == Capture.PAUSED) updateScreen()
+            return START_NOT_STICKY
+        }
         try {
-            val stop = PendingIntent.getService(this, 1, Intent(this, MonitorService::class.java)
-                .setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-            val notice = notification("session").setOngoing(true)
-                .setContentTitle("EyeGuard is monitoring blinks and distance")
-                .setContentText("Front camera active · processing on this phone")
-                .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+            automatic = enable
+            capture = captureState(Capture.ACTIVE, automatic)
+            if (capture == Capture.STOPPED) {
+                finishSession("Unlock your phone to start.")
+                return START_NOT_STICKY
+            }
+            val notice = statusNotice()
             if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(STATUS, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
             } else startForeground(STATUS, notice)
-            running = true
+            if (automatic) automaticMonitoring = true
             state.value = MonitorState(true, message = "Starting front camera")
-            val future = ProcessCameraProvider.getInstance(this)
-            future.addListener({
-                if (running) {
-                    try {
-                        startCamera(future.get())
-                    } catch (e: Exception) {
-                        finishSession("Front camera unavailable. Close other camera apps and try again.")
-                    }
-                }
-            }, ContextCompat.getMainExecutor(this))
+            if (capture == Capture.ACTIVE) connectCamera() else pauseCamera()
         } catch (e: RuntimeException) {
             finishSession("Unable to start. Check camera access and try again.")
         }
         return START_NOT_STICKY
+    }
+
+    private fun refreshNotice() {
+        try {
+            notifications.notify(STATUS, statusNotice())
+        } catch (_: SecurityException) {
+            finishSession("Allow session notifications to continue.")
+        }
+    }
+
+    private fun updateScreen(screenOff: Boolean = false) {
+        if (capture == Capture.PAUSED && !automaticMonitoring) {
+            finishSession()
+            return
+        }
+        val next = captureState(capture, automatic, screenOff)
+        if (capture == next) {
+            if (screenOff && capture == Capture.PAUSED) unlockWatch.paused()
+            return
+        }
+        if (next == Capture.STOPPED || !canMonitor()) {
+            finishSession("Session ended")
+            return
+        }
+        capture = next
+        try {
+            if (next == Capture.PAUSED) pauseCamera() else connectCamera()
+        } catch (e: RuntimeException) {
+            finishSession("Camera unavailable. Close other camera apps and try again.")
+        }
+        if (capture != Capture.STOPPED) refreshNotice()
+    }
+
+    private fun pauseCamera() {
+        releaseCamera()
+        unlockWatch.paused()
+        val reading = state.value.reading
+        state.value = MonitorState(true, reading.copy(tracking = false, perMinute = null,
+            distance = Distance.Waiting, minuteWaitSeconds = 60,
+            calibration = CalibrationState(calibrated = reading.calibration.calibrated)),
+            "Paused until unlock", paused = true)
+    }
+
+    private fun connectCamera() {
+        unlockWatch.stop()
+        val owner = newAnalyzer()
+        analyzer = owner
+        state.value = state.value.copy(paused = false, message = "Starting front camera")
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (analyzer !== owner) return@addListener
+            try {
+                updateScreen()
+                if (analyzer === owner) startCamera(future.get(), owner)
+            } catch (e: Exception) {
+                finishSession("Front camera unavailable. Close other camera apps and try again.")
+            }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
@@ -193,71 +310,101 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         }
     }
 
-    private fun startCamera(cameras: ProcessCameraProvider) {
+    private fun startCamera(cameras: ProcessCameraProvider, owner: EyeAnalyzer) {
         provider = cameras
         val lens = CameraSelector.DEFAULT_FRONT_CAMERA
         require(cameras.hasCamera(lens))
         onDisplayChanged(Display.DEFAULT_DISPLAY)
         val camera = cameras.bindToLifecycle(this, lens, analysis)
-        analyzer.lens = cameraLens(camera.cameraInfo)
-        analysis.setAnalyzer(worker, analyzer)
-        camera.cameraInfo.cameraState.observe(this) { status ->
-            if (running && status.error != null) {
-                finishSession("Camera interrupted. Start again when it is available.")
+        owner.lens = cameraLens(camera.cameraInfo)
+        analysis.setAnalyzer(worker) { image ->
+            if (analyzer === owner) owner.analyze(image) else image.close()
+        }
+        cameraState = camera.cameraInfo.cameraState
+        cameraState?.observe(this) { status ->
+            if (analyzer === owner && status.error != null) {
+                updateScreen()
+                if (analyzer === owner) finishSession("Camera interrupted. Start again when it is available.")
             }
         }
-        // Release the preview on app switch. Only analysis stays bound to the service.
-        lifecycleScope.launch {
-            surface.collect { target ->
-                if (!running) return@collect
-                analyzer.previewVisible = target != null
-                if (target == null) {
-                    worker.execute { analyzer.calibrate(CalibrationCommand.CANCEL) }
-                    cameras.unbind(preview)
-                    preview.setSurfaceProvider(null)
-                } else {
-                    try {
-                        preview.setSurfaceProvider(target)
-                        cameras.bindToLifecycle(this@MonitorService, lens, preview)
-                    } catch (e: Exception) {
-                        finishSession("Unable to show the front camera preview.")
-                    }
-                }
+        if (analyzer === owner) attachPreview(surface.value)
+    }
+
+    private fun attachPreview(target: Preview.SurfaceProvider?) {
+        val owner = analyzer ?: return
+        val cameras = provider ?: return
+        owner.previewVisible = target != null
+        if (target == null) {
+            worker.execute { owner.calibrate(CalibrationCommand.CANCEL) }
+            cameras.unbind(preview)
+            preview.setSurfaceProvider(null)
+        } else {
+            try {
+                preview.setSurfaceProvider(target)
+                cameras.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+            } catch (e: Exception) {
+                finishSession("Unable to show the front camera preview.")
             }
         }
+    }
+
+    private fun releaseCamera() {
+        val old = analyzer
+        analyzer = null
+        main.removeCallbacks(expireReading)
+        main.removeCallbacks(clearBanner)
+        banner.value = null
+        notifications.cancel(ReminderNotifications.ALERT)
+        cameraState?.removeObservers(this)
+        cameraState = null
+        analysis.clearAnalyzer()
+        provider?.unbind(analysis, preview)
+        preview.setSurfaceProvider(null)
+        provider = null
+        // Serialise the statistics flush and pose reset ahead of the next frame.
+        if (old != null) worker.execute { old.close() }
     }
 
     override fun onDisplayAdded(displayId: Int) = Unit
     override fun onDisplayRemoved(displayId: Int) = Unit
     override fun onDisplayChanged(displayId: Int) {
-        if (displayId != Display.DEFAULT_DISPLAY || !running) return
+        if (displayId != Display.DEFAULT_DISPLAY) return
+        if (capture == Capture.PAUSED) {
+            if (displays.getDisplay(displayId)?.state == Display.STATE_ON) unlockWatch.wake()
+            return
+        }
+        if (capture != Capture.ACTIVE) return
         val rotation = displays.getDisplay(displayId)?.rotation ?: Surface.ROTATION_0
         analysis.targetRotation = rotation
         preview.targetRotation = rotation
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!automatic) finishSession()
+        super.onTaskRemoved(rootIntent)
+    }
+
     private fun finishSession(message: String = "Session complete") {
-        running = false
-        state.value = state.value.copy(active = false, message = message)
+        unlockWatch.stop()
+        capture = Capture.STOPPED
+        releaseCamera()
+        state.value = state.value.copy(active = false, paused = false, message = message)
         stopSelf()
     }
 
     override fun onDestroy() {
         store.preferences.unregisterOnSharedPreferenceChangeListener(onSettings)
-        main.removeCallbacks(clearBanner)
-        banner.value = null
-        main.removeCallbacks(expireReading)
-        if (running) state.value = state.value.copy(active = false, message = "Session complete")
-        running = false
-        unregisterReceiver(screenOff)
+        unlockWatch.stop()
+        unregisterReceiver(screenEvents)
         displays.unregisterDisplayListener(this)
-        analysis.clearAnalyzer()
-        provider?.unbind(analysis, preview)
-        preview.setSurfaceProvider(null)
-        worker.execute { analyzer.close() }
+        if (capture != Capture.STOPPED) {
+            capture = Capture.STOPPED
+            releaseCamera()
+            state.value = state.value.copy(active = false, paused = false, message = "Session complete")
+        }
         worker.shutdown()
-        notifications.cancel(ReminderNotifications.ALERT)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (automatic && automaticMonitoring) offerResume(this)
         super.onDestroy()
     }
 }

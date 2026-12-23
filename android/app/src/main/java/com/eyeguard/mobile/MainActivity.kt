@@ -1,9 +1,8 @@
 package com.eyeguard.mobile
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,29 +51,32 @@ internal val cream = Color(0xFFF5F7F2)
 
 class MainActivity : ComponentActivity() {
     private var needsSettings by mutableStateOf(false)
+    private var automatic by mutableStateOf(false)
+    private var requestingAuto = false
+    private val preferences by lazy { monitoringPreferences }
+    private val modeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == AUTO_KEY) automatic = automaticMonitoring
+    }
     private val permissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        if (allowed()) begin() else needsSettings = true
+        if (canMonitor()) begin(requestingAuto) else needsSettings = true
+        requestingAuto = false
     }
 
-    private fun allowed(): Boolean {
-        val manager = getSystemService(NotificationManager::class.java)
-        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
-            manager.areNotificationsEnabled() &&
-            manager.getNotificationChannel("session")?.importance != NotificationManager.IMPORTANCE_NONE
-    }
-
-    private fun begin() {
+    private fun begin(auto: Boolean) {
         try {
-            startForegroundService(Intent(this, MonitorService::class.java))
+            val service = Intent(this, MonitorService::class.java)
+            if (auto) service.action = if (automaticMonitoring) RESUME_AUTO else ENABLE_AUTO
+            startForegroundService(service)
         } catch (e: RuntimeException) {
             MonitorService.state.value = MonitorState(message = "Could not start. Check permissions and try again.")
         }
     }
 
-    private fun start() {
-        if (allowed()) return begin()
+    private fun start(auto: Boolean) {
+        if (canMonitor()) return begin(auto)
+        requestingAuto = auto
         val missing = mutableListOf(Manifest.permission.CAMERA)
         if (Build.VERSION.SDK_INT >= 33) missing.add(Manifest.permission.POST_NOTIFICATIONS)
         permissions.launch(missing.toTypedArray())
@@ -80,21 +84,45 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (allowed()) needsSettings = false
+        if (canMonitor()) {
+            needsSettings = false
+            val session = MonitorService.state.value
+            if (automaticMonitoring && (!session.active || session.paused)) begin(true)
+        } else if (automaticMonitoring) needsSettings = true
+    }
+
+    private fun stopMonitoring() {
+        automaticMonitoring = false
+        stopService(Intent(this, MonitorService::class.java))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("requestingAuto", requestingAuto)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        preferences.unregisterOnSharedPreferenceChangeListener(modeChanged)
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestingAuto = savedInstanceState?.getBoolean("requestingAuto") == true
+        automatic = automaticMonitoring
+        preferences.registerOnSharedPreferenceChangeListener(modeChanged)
         enableEdgeToEdge()
         setContent {
             val state by MonitorService.state.collectAsStateWithLifecycle()
             MaterialTheme(colorScheme = lightColorScheme(primary = pine, background = cream)) {
-                MonitorScreen(state, needsSettings, onAction = {
+                MonitorScreen(state, needsSettings, automatic, onAutomatic = { enabled ->
+                    if (enabled) start(true) else stopMonitoring()
+                }, onAction = {
                     when {
-                        state.active -> stopService(Intent(this, MonitorService::class.java))
+                        state.active -> stopMonitoring()
                         needsSettings -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.parse("package:$packageName")))
-                        else -> start()
+                        else -> start(automatic)
                     }
                 })
             }
@@ -103,7 +131,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction: () -> Unit) {
+private fun MonitorScreen(
+    state: MonitorState, needsSettings: Boolean, automatic: Boolean,
+    onAutomatic: (Boolean) -> Unit, onAction: () -> Unit,
+) {
     val data = state.reading
     val banner by MonitorService.banner.collectAsStateWithLifecycle()
     var showReminders by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +164,7 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         Spacer(Modifier.height(20.dp))
         Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1.40f)
             .clip(RoundedCornerShape(28.dp)).background(ink)) {
-            if (state.active) CameraPreview() else Landscape()
+            if (state.active && !state.paused) CameraPreview() else Landscape()
             if (state.active) banner?.let { reminder ->
                 Column(Modifier.fillMaxWidth().padding(12.dp)
                     .background(ink.copy(alpha = .94f), RoundedCornerShape(18.dp)).padding(14.dp)) {
@@ -150,7 +181,7 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
                 Text(if (state.active) state.message else "Camera off", fontSize = 13.sp, color = Color.White)
             }
         }
-        if (state.active) BlinkCalibrationControls(data) else Spacer(Modifier.height(18.dp))
+        if (state.active && !state.paused) BlinkCalibrationControls(data) else Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (state.active) "Live session" else if (data.seconds > 0) "Last session" else "Eye monitor",
                 Modifier.weight(1f), color = ink, fontSize = 25.sp,
@@ -180,18 +211,30 @@ private fun MonitorScreen(state: MonitorState, needsSettings: Boolean, onAction:
         DistanceGauge(if (state.active) data.distance else Distance.Waiting)
         Spacer(Modifier.height(14.dp))
         val hint = when {
+            state.paused -> "Camera off. Monitoring resumes when you unlock your phone."
             state.active && data.calibration.active -> "Practice blinks and time are excluded from statistics and reminders."
             state.active && !data.tracking -> "Keep both eyes in view with light on your face."
             state.active && data.perMinute == null && data.seconds >= 60 ->
                 "The minute count restarted after calibration or a tracking gap. ${data.minuteWaitSeconds}s left."
             state.active && data.perMinute == null -> "Last minute will appear in ${data.minuteWaitSeconds}s of tracking."
+            state.active && automatic -> "Monitoring continues in other apps. Stop turns off automatic monitoring."
             state.active -> "You can switch apps. Stop from the notification or turn off the screen."
             needsSettings -> "Allow the camera and session notifications in Settings. Then return here and tap Start."
             state.message != "Ready to start" -> state.message
             else -> "The front camera stays on when you switch apps. Stop from the notification or turn off the screen."
         }
         Text(hint, Modifier.fillMaxWidth(), color = muted, fontSize = 15.sp, lineHeight = 22.sp, minLines = 2)
-        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth().toggleable(automatic, role = Role.Switch, onValueChange = onAutomatic)
+            .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Automatic monitoring", color = ink, fontWeight = FontWeight.SemiBold)
+                Text(if (automatic) "Camera pauses on lock and resumes on unlock, even in other apps."
+                    else "Use the front camera now and on each unlock, even in other apps.",
+                    color = muted, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+            Switch(checked = automatic, onCheckedChange = null)
+        }
         Button(onClick = onAction, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (state.active) ink else pine),
             shape = RoundedCornerShape(18.dp)) {
