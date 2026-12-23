@@ -39,13 +39,37 @@ distribution. Validate camera behaviour on real devices before release.
 The detector compares both eye closure scores with perpendicular eyelid gaps
 from 12 landmarks. A blink needs a closure and a reopening. Android shares
 the model and geometry with the desktop version. The Android detector has
-its own optional calibration and does not include the desktop pitch
-compensation or low-light filtering.
+its own optional calibration and low-light filter. Pitch compensation
+remains a desktop feature.
 
 The app reports detected blinks, blinks in the last 60 tracked seconds and
 total tracked time. Tracking requires consecutive usable frames within 250 ms.
 Video is neither saved nor uploaded. Starting a session resets the live display.
 Daily totals carry over between sessions. No account is needed.
+
+## Automatic low-light correction
+
+The front camera preview stays unfiltered. On the analysis stream, EyeGuard
+samples a 32 × 24 patch at most once every 350 ms, after frame scheduling.
+The patch follows the outer eye corners and returns to the centre after
+one second without a face. Its median brightness reduces the influence of
+bright backgrounds. A change in rotation or frame size resets the meter.
+
+- **Tracking eyes** means the tracker is using the original image.
+- **Tracking eyes · Low light** means EyeGuard is applying a gamma curve
+  before the same MediaPipe call. The curve lifts dim midtones towards
+  85 on a 0–255 scale, with gain capped at 2.4. Below a smoothed level of
+  60 it also averages similar neighbouring pixels near the eyes. Only
+  pixels from the current frame are used so fast blinks stay distinct.
+- **Too dark · Add light** appears when the sampled median falls below
+  13. Tracking pauses until the camera can see enough detail again.
+  These cutoffs are tuning values and can behave differently across phones.
+
+For a device check, compare ten manually counted blinks in normal light and
+ten in dim light at the same distance. Include a few fast blinks. Try a
+bright background, then cover the lens and check that tracked time stops
+and the distance number clears. Restore the light and check that tracking
+resumes without restarting the session.
 
 ## Personal blink calibration
 

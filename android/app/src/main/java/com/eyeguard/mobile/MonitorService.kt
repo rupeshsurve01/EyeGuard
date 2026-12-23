@@ -84,10 +84,15 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finishSession("Screen off · session ended")
     }
-    private val analyzer = EyeAnalyzer(this, { reading, blinkSample, nearLimit ->
+    private val analyzer = EyeAnalyzer(this, { reading, blinkSample, nearLimit, lighting ->
         main.post {
             if (running) {
-                val message = if (reading.tracking) "Tracking eyes" else "Looking for your face"
+                val message = when {
+                    lighting == Lighting.TOO_DARK -> "Too dark · Add light"
+                    !reading.tracking -> "Looking for your face"
+                    lighting == Lighting.ENHANCED -> "Tracking eyes · Low light"
+                    else -> "Tracking eyes"
+                }
                 state.value = MonitorState(true, reading, message)
                 main.removeCallbacks(expireReading)
                 if (reading.tracking) main.postDelayed(expireReading, 1000)

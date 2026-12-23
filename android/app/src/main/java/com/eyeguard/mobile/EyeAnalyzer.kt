@@ -15,7 +15,7 @@ import java.time.ZoneId
 // CameraX invokes analyze and the service queues close on the same worker.
 internal class EyeAnalyzer(
     private val context: Context,
-    private val report: (Reading, BlinkSample, Int?) -> Unit,
+    private val report: (Reading, BlinkSample, Int?, Lighting) -> Unit,
     private val failure: () -> Unit,
 ) : ImageAnalysis.Analyzer, Closeable {
     private var model: FaceLandmarker? = null
@@ -29,6 +29,7 @@ internal class EyeAnalyzer(
     private val adaptive = !BuildConfig.DEBUG || PerformanceTest.adaptive.value
     private val pacer = FramePacer(adaptive)
     private val frames = UprightFrame()
+    private val light = LowLightFrame()
     private var stats: SessionStats? = null
     private var lastTracking = false
     private var lastReport = -1L
@@ -63,7 +64,7 @@ internal class EyeAnalyzer(
             if (!pacer.accept(t)) return
             if (BuildConfig.DEBUG && stats == null) stats = SessionStats(context, adaptive)
             val detector = model ?: createModel().also { model = it }
-            val upright = frames.convert(image)
+            val upright = light.prepare(frames.convert(image), t, image.imageInfo.rotationDegrees)
             val frame = BitmapImageBuilder(upright).build()
             val width = upright.width
             val height = upright.height
@@ -75,8 +76,13 @@ internal class EyeAnalyzer(
             } finally {
                 frame.close()
             }
-            val eyes = read(result, width, height)
             val face = result.faceLandmarks().firstOrNull().orEmpty()
+            if (face.size > 263) {
+                light.track(t, face[33].x(), face[33].y(), face[263].x(), face[263].y())
+            }
+            // Keep looking for the face to reacquire the eyes, but treat darkness
+            // as a tracking gap for calibration, blink counts, distance and alerts.
+            val eyes = if (light.lighting == Lighting.TOO_DARK) null else read(result, width, height)
             pacer.observedFace(face.isNotEmpty())
             val estimate = distance.update(
                 t, eyes, lens?.focalPixels(image.width, image.height),
@@ -96,7 +102,8 @@ internal class EyeAnalyzer(
             val reportInterval = if (previewVisible) 150L else 500L
             if (lastReport < 0 || practice != session.calibrating ||
                 reading.tracking != lastTracking || t - lastReport >= reportInterval) {
-                report(reading.copy(distance = estimate), session.reminderSample(), limit.takeIf { near })
+                report(reading.copy(distance = estimate), session.reminderSample(),
+                    limit.takeIf { near }, light.lighting)
                 lastReport = t
                 lastTracking = reading.tracking
             }
@@ -127,6 +134,7 @@ internal class EyeAnalyzer(
         closed = true
         StatsStore.record(context, daily.drain(force = true), finish = true)
         frames.close()
+        light.close()
         model?.close()
         model = null
         stats?.finish(pacer.skipped)
