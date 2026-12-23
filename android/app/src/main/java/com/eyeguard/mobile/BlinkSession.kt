@@ -1,8 +1,6 @@
 package com.eyeguard.mobile
 
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 data class Point(val x: Float, val y: Float)
 
@@ -34,16 +32,13 @@ class BlinkSession {
 
     internal fun calibrate(command: CalibrationCommand) {
         calibration.command(command)
-        resetEyes()
+        detector.reset()
         wasTracking = false
         reliable = false
     }
 
     private var previous: Long? = null
-    private var closedAt: Long? = null
-    private var lastBlink: Long? = null
-    private var baseline: Eyes? = null
-    private var strong = false
+    private val detector = BlinkDetector()
     private var total = 0
     private var tracked = 0L
     internal val trackedMs: Long get() = tracked
@@ -51,63 +46,7 @@ class BlinkSession {
     private val events = ArrayDeque<Long>()
     private var reliable = false
 
-    private fun resetEyes() {
-        baseline = null
-        closedAt = null
-    }
-
-    // A count requires open -> bilateral closure -> reopening. Freeze the
-    // reference through the closure so a held squint can't become "open".
-    private fun blink(t: Long, eyes: Eyes): Boolean {
-        val ref = baseline
-        val profile = calibration.profile
-        if (ref == null) {
-            if ((max(eyes.left, eyes.right) < .30f && min(eyes.leftGap, eyes.rightGap) >= .065f) ||
-                profile?.atRest(eyes) == true)
-                baseline = eyes
-            return false
-        }
-        val leftRatio = eyes.leftGap / ref.leftGap
-        val rightRatio = eyes.rightGap / ref.rightGap
-        val narrower = max(leftRatio, rightRatio)
-        val score = min(eyes.left, eyes.right)
-        val rise = min(eyes.left - ref.left, eyes.right - ref.right)
-        val supported = narrower < .54f && score >= .22f && rise >= .10f
-        val quickDip = (narrower < .76f && rise >= .14f) || profile?.supports(ref, eyes) == true
-        // A naturally elevated resting score must not turn a tiny fluctuation
-        // across the absolute score cutoff into a blink.
-        val scoreClosure = score >= .55f &&
-            (profile == null || max(ref.left, ref.right) < .30f || rise >= .20f)
-        val open = min(leftRatio, rightRatio) >= .80f &&
-            (max(eyes.left, eyes.right) < .35f || profile?.atRest(eyes) == true)
-        val start = closedAt
-        if (start == null && (scoreClosure || supported || quickDip)) {
-            closedAt = t
-            strong = score >= .75f || supported || quickDip
-            return false
-        }
-        if (start != null) {
-            val duration = t - start
-            if (duration > 650) {
-                resetEyes()
-                return false
-            }
-            if (!open) return false
-            closedAt = null
-            if (duration < (if (strong) 12 else 25) || lastBlink?.let { t - it < 200 } == true)
-                return false
-            lastBlink = t
-            return true
-        }
-        if (open) {
-            fun smooth(a: Float, b: Float) = a * .9f + b * .1f
-            baseline = Eyes(smooth(ref.left, eyes.left), smooth(ref.right, eyes.right),
-                smooth(ref.leftGap, eyes.leftGap), smooth(ref.rightGap, eyes.rightGap))
-        }
-        return false
-    }
-
-    fun update(t: Long, eyes: Eyes?): Reading {
+    fun update(t: Long, eyes: Eyes?, pitch: Float? = null): Reading {
         if (calibrating) {
             calibration.collect(t, eyes)
             // Even the final practice frame is excluded. The next real observation
@@ -115,11 +54,11 @@ class BlinkSession {
             return Reading(total, tracked / 1000, tracking = eyes != null, calibration = calibration.state)
         }
         val delta = previous?.let { t - it }
-        if (delta == null || delta !in 1..250 || eyes == null) resetEyes()
+        if (delta == null || delta !in 1..250 || eyes == null)
+            detector.reset(clearCooldown = delta != null && delta <= 0)
         if (delta != null && (delta > 5000 || delta <= 0)) {
             continuous = 0
             events.clear()
-            lastBlink = null
         }
         reliable = eyes != null && delta != null && delta in 1..250 && wasTracking
         if (eyes != null) {
@@ -128,7 +67,7 @@ class BlinkSession {
                 continuous += delta
             }
             previous = t
-            if (blink(t, eyes)) {
+            if (detector.update(t, eyes, pitch, calibration.profile)) {
                 total++
                 events.addLast(continuous)
             }

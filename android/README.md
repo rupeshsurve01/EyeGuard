@@ -39,13 +39,35 @@ distribution. Validate camera behaviour on real devices before release.
 The detector compares both eye closure scores with perpendicular eyelid gaps
 from 12 landmarks. A blink needs a closure and a reopening. Android shares
 the model and geometry with the desktop version. The Android detector has
-its own optional calibration and low-light filter. Pitch compensation
-remains a desktop feature.
+its own optional calibration, low-light filter and head-angle compensation.
 
 The app reports detected blinks, blinks in the last 60 tracked seconds and
 total tracked time. Tracking requires consecutive usable frames within 250 ms.
 Video is neither saved nor uploaded. Starting a session resets the live display.
 Daily totals carry over between sessions. No account is needed.
+
+## Quick blinks and head movement
+
+The detector keeps up to 550 ms of eye measurements in memory. For a quick
+blink it checks that both eyelids narrow and both scores rise compared with
+the frames on either side. A score peak can lead or lag the smallest gap by
+one frame (up to 45 ms). When frames arrive less often, weaker evidence
+needs a sharp onset, a steady head and recovery in both eyes. A second blink
+inside the usual 200 ms cooldown requires a fresh dip and reopening at least
+120 ms after the previous count. Tracking loss clears unfinished movements.
+
+EyeGuard reuses the face orientation from the same MediaPipe result as the
+distance gauge. A change of about 6 degrees from the starting angle or more
+than 3.4 degrees in a single step clears the old eye reference. Three steady
+frames can establish a narrower resting opening when the head is raised.
+This leaves the session total and personal calibration intact.
+
+To check on a phone, keep the phone still and compare the change in the
+counter with ten quick blinks facing forward. Repeat after lifting your chin
+slightly and holding that angle. Then try nodding without blinking, a wink,
+and several pairs of blinks with a visible reopening between each pair.
+Record missed and extra counts separately. A blink that happens entirely
+between processed frames may still be missed.
 
 ## Automatic low-light correction
 

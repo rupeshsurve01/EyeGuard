@@ -84,14 +84,14 @@ internal class EyeAnalyzer(
             // as a tracking gap for calibration, blink counts, distance and alerts.
             val eyes = if (light.lighting == Lighting.TOO_DARK) null else read(result, width, height)
             pacer.observedFace(face.isNotEmpty())
+            val pose = result.facialTransformationMatrixes().orElse(null)?.firstOrNull()
             val estimate = distance.update(
-                t, eyes, lens?.focalPixels(image.width, image.height),
-                result.facialTransformationMatrixes().orElse(null)?.firstOrNull(),
+                t, eyes, lens?.focalPixels(image.width, image.height), pose,
                 width, height, face.size,
             ) { i -> Point(face[i].x() * width, face[i].y() * height) }
             if (session.calibrating && !previewVisible) calibrate(CalibrationCommand.CANCEL)
             val practice = session.calibrating
-            val reading = session.update(t, eyes)
+            val reading = session.update(t, eyes, headPitch(pose))
             val options = reminderOptions
             val measured = if (practice) null else distance.freshCm
             daily.record(session.trackedMs, reading.total, measured, options.limitCm,
