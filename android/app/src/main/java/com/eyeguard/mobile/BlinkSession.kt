@@ -24,9 +24,21 @@ data class Reading(
     val perMinute: Int? = null,
     val tracking: Boolean = false,
     val distance: Distance = Distance.Waiting,
+    val calibration: CalibrationState = CalibrationState(),
+    val minuteWaitSeconds: Int = 60,
 )
 
 class BlinkSession {
+    private val calibration = BlinkCalibration()
+    internal val calibrating get() = calibration.state.active
+
+    internal fun calibrate(command: CalibrationCommand) {
+        calibration.command(command)
+        resetEyes()
+        wasTracking = false
+        reliable = false
+    }
+
     private var previous: Long? = null
     private var closedAt: Long? = null
     private var lastBlink: Long? = null
@@ -48,8 +60,10 @@ class BlinkSession {
     // reference through the closure so a held squint can't become "open".
     private fun blink(t: Long, eyes: Eyes): Boolean {
         val ref = baseline
+        val profile = calibration.profile
         if (ref == null) {
-            if (max(eyes.left, eyes.right) < .30f && min(eyes.leftGap, eyes.rightGap) >= .065f)
+            if ((max(eyes.left, eyes.right) < .30f && min(eyes.leftGap, eyes.rightGap) >= .065f) ||
+                profile?.atRest(eyes) == true)
                 baseline = eyes
             return false
         }
@@ -59,10 +73,15 @@ class BlinkSession {
         val score = min(eyes.left, eyes.right)
         val rise = min(eyes.left - ref.left, eyes.right - ref.right)
         val supported = narrower < .54f && score >= .22f && rise >= .10f
-        val quickDip = narrower < .76f && rise >= .14f
-        val open = min(leftRatio, rightRatio) >= .80f && max(eyes.left, eyes.right) < .35f
+        val quickDip = (narrower < .76f && rise >= .14f) || profile?.supports(ref, eyes) == true
+        // A naturally elevated resting score must not turn a tiny fluctuation
+        // across the absolute score cutoff into a blink.
+        val scoreClosure = score >= .55f &&
+            (profile == null || max(ref.left, ref.right) < .30f || rise >= .20f)
+        val open = min(leftRatio, rightRatio) >= .80f &&
+            (max(eyes.left, eyes.right) < .35f || profile?.atRest(eyes) == true)
         val start = closedAt
-        if (start == null && (score >= .55f || supported || quickDip)) {
+        if (start == null && (scoreClosure || supported || quickDip)) {
             closedAt = t
             strong = score >= .75f || supported || quickDip
             return false
@@ -89,6 +108,12 @@ class BlinkSession {
     }
 
     fun update(t: Long, eyes: Eyes?): Reading {
+        if (calibrating) {
+            calibration.collect(t, eyes)
+            // Even the final practice frame is excluded. The next real observation
+            // must establish a fresh baseline before any blink can be counted.
+            return Reading(total, tracked / 1000, tracking = eyes != null, calibration = calibration.state)
+        }
         val delta = previous?.let { t - it }
         if (delta == null || delta !in 1..250 || eyes == null) resetEyes()
         if (delta != null && (delta > 5000 || delta <= 0)) {
@@ -112,7 +137,8 @@ class BlinkSession {
         while (events.isNotEmpty() && events.first() <= continuous - 300_000) events.removeFirst()
         val rate = if (wasTracking && continuous >= 60_000)
             events.count { it > continuous - 60_000 } else null
-        return Reading(total, tracked / 1000, rate, wasTracking)
+        return Reading(total, tracked / 1000, rate, wasTracking, calibration = calibration.state,
+            minuteWaitSeconds = (60L - continuous / 1000).coerceAtLeast(0).toInt())
     }
 
     private var wasTracking = false
