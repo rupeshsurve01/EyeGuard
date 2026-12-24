@@ -17,7 +17,7 @@ internal class EyeAnalyzer(
     private val context: Context,
     private val session: BlinkSession,
     private val daily: DailyAccumulator,
-    private val report: (Reading, BlinkSample, Int?, Lighting) -> Unit,
+    private val report: (Reading, BlinkSample, Proximity, Lighting) -> Unit,
     private val failure: () -> Unit,
 ) : ImageAnalysis.Analyzer, Closeable {
     private var model: FaceLandmarker? = null
@@ -33,6 +33,7 @@ internal class EyeAnalyzer(
     private var stats: SessionStats? = null
     private var lastTracking = false
     private var lastReport = -1L
+    private var wasNear = false
     private var closed = false
 
     // Commands run on the same executor as analyze(), including during camera rebinds.
@@ -100,13 +101,14 @@ internal class EyeAnalyzer(
             val limit = options.limitCm.takeIf { options.distance && !practice }
             val near = proximity.update(t, measured, limit)
             val reportInterval = if (previewVisible) 150L else 500L
-            if (lastReport < 0 || practice != session.calibrating ||
+            if (lastReport < 0 || practice != session.calibrating || (near && !wasNear) ||
                 reading.tracking != lastTracking || t - lastReport >= reportInterval) {
                 report(reading.copy(distance = estimate), session.reminderSample(),
-                    limit.takeIf { near }, light.lighting)
+                    proximity.snapshot(), light.lighting)
                 lastReport = t
                 lastTracking = reading.tracking
             }
+            wasNear = near
         } catch (e: Exception) {
             android.util.Log.e("EyeGuard", "Could not analyse a camera frame", e)
             closed = true

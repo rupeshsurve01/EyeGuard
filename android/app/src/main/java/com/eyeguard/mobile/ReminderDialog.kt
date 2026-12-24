@@ -21,19 +21,28 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
 @Composable
 internal fun ReminderDialog(dismiss: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { ReminderStore(context) }
-    var options by remember { mutableStateOf(store.options()) }
+    val saved = remember(store) { store.options() }
+    var options by remember(saved) { mutableStateOf(saved) }
+    val progress by MonitorService.reminderProgress.collectAsStateWithLifecycle()
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text("Smart reminders") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 ReminderTests()
+                if (options != saved) {
+                    Text("Save to apply changes.", style = MaterialTheme.typography.bodySmall)
+                } else progress?.let { live ->
+                    if (saved.blink) Text("Blink · ${live.blink}", style = MaterialTheme.typography.bodySmall)
+                    if (saved.distance) Text("Distance · ${live.distance}", style = MaterialTheme.typography.bodySmall)
+                }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 ReminderSwitch("Blink reminders", options.blink) { options = options.copy(blink = it) }
                 if (options.blink) {

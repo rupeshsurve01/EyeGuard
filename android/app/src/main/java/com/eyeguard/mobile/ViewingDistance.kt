@@ -120,7 +120,9 @@ internal class ViewingDistance {
         val cm = focalPx * checkNotNull(spanCm) / corners
         if (cm !in 5f..150f) return unavailable(Distance.Align)
         lastValid = time
-        while (recent.isNotEmpty() && time - recent.first().time > 500) recent.removeFirst()
+        // Keep two previous samples at slower frame rates, never older than 750 ms.
+        while (recent.isNotEmpty() && time - recent.first().time > (if (recent.size > 2) 500L else 750L))
+            recent.removeFirst()
         recent.addLast(Sample(time, cm))
         if (recent.size < 3 || time - recent.first().time < 150) return Distance.Measuring
         val smooth = median(recent)

@@ -10,16 +10,18 @@ import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 // In-memory debug controls. No readings, images or identifiers go to disk or Logcat.
 internal object PerformanceTest {
     val adaptive = MutableStateFlow(true)
+    val completedChecks = AtomicLong()
     val summaries = MutableStateFlow<Map<Boolean, String>>(emptyMap())
 }
 
-private data class Battery(val plugged: Boolean, val percent: Int?, val charge: Int?, val temperature: Int?)
+internal data class Battery(val plugged: Boolean, val percent: Int?, val charge: Int?, val temperature: Int?)
 
-private fun battery(context: Context): Battery? = try {
+internal fun battery(context: Context): Battery? = try {
     context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { status ->
         val scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, 0)
         val level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -44,6 +46,7 @@ internal class SessionStats(private val context: Context, private val adaptive: 
     private var inferenceNs = 0L
 
     fun record(nanos: Long) {
+        PerformanceTest.completedChecks.incrementAndGet()
         checks++
         inferenceNs += nanos
     }

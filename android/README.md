@@ -29,7 +29,8 @@ distribution. Validate camera behaviour on real devices before release.
 2. Face the camera. Check that tracking starts and count ten natural blinks
    manually. Compare the total, then try a wink and a long closure separately.
 3. Cover the camera. Tracked time should pause. After a gap over five seconds
-   the rolling windows start fresh while the session total is retained.
+   **Last minute** starts fresh. The five-minute reminder window pauses
+   during gaps up to 30 seconds. Neither timer counts time away.
 4. Switch to a reading app. Look for the ongoing notification. Return after
    a minute and check that tracked time advanced. Try rotating the phone.
 5. Tap **Stop** in the notification. Check that the camera indicator disappears.
@@ -222,9 +223,16 @@ blinks/min), recovery feedback and distance limit (25–45 cm), then tap
 **Save**. Changes apply to a running session. Turning off reminders leaves the
 ongoing camera notification and its Stop button available.
 
+During monitoring, open **Reminders** to see the live countdown or cooldown
+for each enabled reminder. **Test blink** and **Test distance** check Android
+delivery only. They bypass the automatic conditions and consume no cooldown.
+
 - **Blink** starts with a rolling five-minute average below the chosen target
   (default 10 blinks/min). After an alert, EyeGuard checks the most recent two
-  tracked minutes and compares them with the rate in that alert.
+  tracked minutes and compares them with the rate in that alert. Only steady
+  eye tracking counts. A tracking gap over 30 seconds, a screen lock or
+  starting calibration clears the reminder window. The session total can
+  therefore be longer than the time counted towards the next reminder.
 - **Recovery** ends follow-ups when the two-minute average reaches the target.
   EyeGuard can send one improvement message, then waits for five fresh tracked
   minutes. Turning off recovery messages still ends follow-ups.
@@ -233,15 +241,18 @@ ongoing camera notification and its Stop button available.
   least two blinks/min but is still below target. Otherwise wait three minutes
   if the rate is below half the target, or five minutes in other cases.
 - **Distance** triggers below the selected limit (default 30 cm) for 30
-  seconds, or below 20 cm for 15 seconds. Invalid or blink-held readings do
-  not count. Moving back resets the relevant timer. A gap between frames over
+  seconds, or below 20 cm for 15 seconds. The timer uses fresh, unrounded
+  estimates rather than the number held on screen. Two valid readings up
+  to 375 ms apart can add time even when blink tracking is too slow.
+  Moving back resets the relevant timer. A gap between frames over
   750 ms or more than two seconds without a valid estimate resets both.
   Distance alerts have a 15-minute cooldown.
 - **Quiet time** applies across all automatic alerts, even after a restart.
   Alerts are at least two minutes apart. Three alerts within 15 minutes start
   a 15-minute pause after the third. Distance gets priority in a tie. The app
   stores preferences and recent alert timestamps locally, separately from
-  the daily statistics.
+  the daily statistics. A failed delivery waits 30 seconds before retrying
+  that channel. The other channel can still send an eligible alert.
 
 These defaults are adjustable product settings, not medical thresholds.
 Automatic reminders are silent by default, appear in the app over the preview and
@@ -329,6 +340,39 @@ End PSS is a memory snapshot after closing the detector, not peak memory.
 Battery temperature, percentage and charge difference (where available) are
 for the whole phone. Short sessions may show no measurable battery change.
 Do not infer a battery saving percentage from skipped checks.
+
+## Battery comparison (debug only)
+
+Use **Performance test → Battery comparison** to estimate how much extra
+charge the phone uses while EyeGuard monitors your eyes.
+
+1. Unplug the phone, set a fixed brightness and choose an activity you can
+   repeat, such as watching the same downloaded video. Keep lighting, phone
+   position, network settings and starting battery temperature similar.
+2. Stop monitoring. Tap **Start 30 min · Monitoring off** and switch to the
+   chosen activity. Keep the screen on. Return to the panel at 30 minutes
+   and check that the run was saved.
+3. Let the phone cool. Enable **Adaptive processing**, start monitoring and
+   wait for eye tracking. Tap **Start 30 min · Monitoring on**, repeat the
+   activity and return at 30 minutes. Wait for the result before stopping
+   monitoring. The timer never starts or stops the camera.
+4. Save a screenshot. Use **Clear comparison** and repeat in reverse order
+   to see how much the result varies.
+
+Screen off, plugging in, switching monitoring state or calibrating interrupts
+a run. Android may suspend or close EyeGuard during the off run. If the
+final reading is over one minute late or the process closes, repeat the run.
+Only the two completed summaries and an interruption flag are kept locally
+for this test. No new background service or permissions are required.
+
+The difference is monitoring on minus off. Charge is normalised to 30 minutes
+using elapsed time. Phones without a usable charge counter show rounded
+percentage points when available. Battery warming compares the change from
+start to finish in each run. Peak temperature is sampled about every 30
+seconds. These readings cover the whole phone and vary with other activity.
+CPU time and end memory (PSS) describe EyeGuard's process. Check the tracked
+minutes before comparing runs. The panel flags less than 90% eye tracking
+so a long absence is easy to spot.
 
 ## Viewing distance
 
