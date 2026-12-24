@@ -59,6 +59,22 @@ class ViewingDistanceTest {
         assertEquals(Distance.Estimate(36), frame(700, portrait = true))
     }
 
+    @Test fun slowerFramesCanStillProduceAFreshDistanceReminder() {
+        val timer = ProximityTimer()
+        val session = BlinkSession()
+        val policy = SmartReminders()
+        val alerts = mutableListOf<Reminder>()
+        for (t in 0L..33_000 step 300) {
+            frame(t, 24f)
+            session.update(t, open)
+            timer.update(t, estimator.freshCm, 30)
+            policy.evaluate(session.reminderSample(), timer.snapshot().dueCm(30),
+                ReminderOptions(), t, alerts::add)
+            if (t < 31_800) assertTrue(alerts.isEmpty())
+        }
+        assertEquals(ReminderKind.DISTANCE, alerts.single().kind)
+    }
+
     @Test fun closeDistancesRemainDistinct() {
         warmUp(15f)
         for (t in 800L..1300L step 100) frame(t, 19f)

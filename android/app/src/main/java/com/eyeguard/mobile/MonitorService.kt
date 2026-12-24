@@ -50,6 +50,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         val surface = MutableStateFlow<Preview.SurfaceProvider?>(null)
         private const val STATUS = 101
         internal val banner = MutableStateFlow<Reminder?>(null)
+        internal val reminderProgress = MutableStateFlow<ReminderProgress?>(null)
         internal val calibrationCommands = MutableSharedFlow<CalibrationCommand>(extraBufferCapacity = 1)
         private const val STOP = "com.eyeguard.mobile.STOP"
     }
@@ -84,6 +85,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     private val expireReading = Runnable {
         if (capture == Capture.ACTIVE) {
             val previous = state.value.reading
+            reminderProgress.value = null
             state.value = MonitorState(true, previous.copy(tracking = false, perMinute = null,
                 distance = Distance.Waiting), "Waiting for camera")
         }
@@ -108,7 +110,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private fun newAnalyzer(): EyeAnalyzer {
         lateinit var owner: EyeAnalyzer
-        owner = EyeAnalyzer(this, session, daily, { reading, blinkSample, nearLimit, lighting ->
+        owner = EyeAnalyzer(this, session, daily, { reading, blinkSample, proximity, lighting ->
             main.post {
                 // A result can arrive after a lock, or even after a subsequent unlock.
                 if (analyzer !== owner) return@post
@@ -121,10 +123,13 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
                 state.value = MonitorState(true, reading, message)
                 main.removeCallbacks(expireReading)
                 if (reading.tracking) main.postDelayed(expireReading, 1000)
-                val near = (reading.distance as? Distance.Estimate)?.cm
-                    ?.takeIf { nearLimit == options.limitCm }
+                // The displayed number is rounded and can be held through a blink.
+                val near = proximity.dueCm(options.limitCm)
                 val history = reminders.history
-                reminders.evaluate(blinkSample, near, options, System.currentTimeMillis(), ::showReminder)
+                val now = System.currentTimeMillis()
+                reminders.evaluate(blinkSample, near, options, now, ::showReminder)
+                reminderProgress.value = if (reminderProgress.subscriptionCount.value > 0)
+                    reminders.progress(blinkSample, proximity, now) else null
                 if (history != reminders.history) store.saveHistory(reminders.history)
             }
         }, { main.post {
@@ -354,6 +359,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         main.removeCallbacks(expireReading)
         main.removeCallbacks(clearBanner)
         banner.value = null
+        reminderProgress.value = null
         notifications.cancel(ReminderNotifications.ALERT)
         cameraState?.removeObservers(this)
         cameraState = null

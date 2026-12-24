@@ -330,7 +330,7 @@ private fun BlinkCalibrationControls(reading: Reading) {
 
 @Composable
 private fun PerformancePanel(active: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
         Text(if (expanded) "Hide performance test" else "Performance test")
     }
@@ -339,13 +339,15 @@ private fun PerformancePanel(active: Boolean) {
     val summaries by PerformanceTest.summaries.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BatteryComparison()
+        HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Adaptive processing", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
             Switch(checked = adaptive, enabled = !active,
                 onCheckedChange = { PerformanceTest.adaptive.value = it })
         }
-        Text(if (active) "Stop monitoring to see this session’s results."
-            else "Run one session with this off and another with it on. Keep the phone unplugged and repeat the same activity.",
+        Text(if (active) "Session speed and memory results appear when monitoring stops."
+            else "For a separate speed comparison, run one monitoring session with adaptive processing off and another with it on.",
             color = muted, fontSize = 14.sp)
         for (mode in listOf(false, true)) {
             val summary = summaries[mode] ?: continue
