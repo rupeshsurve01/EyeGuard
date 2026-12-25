@@ -185,6 +185,8 @@ internal fun BatteryComparison() {
         Text("Two 30-minute runs. Unplug, keep brightness fixed and repeat the same activity. Let the phone cool between runs.",
             color = muted, fontSize = 14.sp)
         val hint = when {
+            state.userPaused -> "Resume or stop monitoring before a test."
+            state.thermalPaused -> "Let the phone cool before a test."
             state.paused -> "Wait for monitoring to resume."
             state.active && state.reading.calibration.active -> "Finish calibration before starting."
             state.active && on != null -> "Stop monitoring above to test with the camera off."
