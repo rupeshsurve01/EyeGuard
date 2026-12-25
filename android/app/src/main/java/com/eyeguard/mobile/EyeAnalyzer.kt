@@ -26,6 +26,7 @@ internal class EyeAnalyzer(
     @Volatile var reminderOptions = ReminderOptions()
     @Volatile internal var lens: CameraLens? = null
     @Volatile internal var previewVisible = false
+    @Volatile internal var thermalLimited = false
     private val adaptive = !BuildConfig.DEBUG || PerformanceTest.adaptive.value
     private val pacer = FramePacer(adaptive)
     private val frames = UprightFrame()
@@ -62,7 +63,8 @@ internal class EyeAnalyzer(
             if (closed) return
             val t = image.imageInfo.timestamp / 1_000_000
             // Skip before bitmap conversion. The finally block still releases CameraX's buffer.
-            if (!pacer.accept(t)) return
+            val minimumInterval = if (thermalLimited) THERMAL_MIN_INTERVAL_MS else 0L
+            if (!pacer.accept(t, minimumInterval, background = !previewVisible)) return
             if (BuildConfig.DEBUG && stats == null) stats = SessionStats(context, adaptive)
             val detector = model ?: createModel().also { model = it }
             val upright = light.prepare(frames.convert(image), t, image.imageInfo.rotationDegrees)

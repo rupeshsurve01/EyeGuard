@@ -43,14 +43,24 @@ internal fun Context.canMonitor(): Boolean {
 internal const val AUTO_KEY = "automatic"
 internal const val ENABLE_AUTO = "com.eyeguard.mobile.ENABLE_AUTO"
 internal const val RESUME_AUTO = "com.eyeguard.mobile.RESUME_AUTO"
+internal const val PAUSE_SESSION = "com.eyeguard.mobile.PAUSE_SESSION"
+internal const val RESUME_SESSION = "com.eyeguard.mobile.RESUME_SESSION"
 private const val RESUME_NOTICE = 105
 
 internal val Context.monitoringPreferences get() = getSharedPreferences("monitoring", Context.MODE_PRIVATE)
 
+// If Android reclaims a paused service, opening the app must not restart the camera.
+internal var Context.pauseRequested: Boolean
+    get() = monitoringPreferences.getBoolean("pauseRequested", false)
+    set(value) { monitoringPreferences.edit { putBoolean("pauseRequested", value) } }
+
 internal var Context.automaticMonitoring: Boolean
     get() = monitoringPreferences.getBoolean(AUTO_KEY, false)
     set(value) {
-        monitoringPreferences.edit { putBoolean(AUTO_KEY, value) }
+        monitoringPreferences.edit {
+            putBoolean(AUTO_KEY, value)
+            if (!value) remove("pauseRequested")
+        }
         getSystemService(NotificationManager::class.java).cancel(RESUME_NOTICE)
     }
 

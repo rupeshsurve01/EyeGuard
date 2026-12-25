@@ -279,22 +279,23 @@ afterwards. The automated tests simulate low blink rates and recovery.
 
 ## Adaptive processing
 
-While MediaPipe detects a face, EyeGuard checks every new frame delivered to
-the analyzer. A blink, an unclear distance estimate or switching to a reading
-app does not slow the detector down. With no face, the analyzer checks less often.
+At normal thermal status with a face in view, EyeGuard checks every new frame
+delivered to the analyzer. When adaptive processing is enabled and no face
+is detected, the interval depends on whether the preview is visible.
 
-| Time without a face | Minimum interval between checks |
-| --- | --- |
-| Under 2 seconds | Every new frame |
-| 2 to under 10 seconds | 100 ms |
-| 10 to under 30 seconds | 200 ms |
-| 30 seconds or more | 500 ms |
+| Time without a face | Preview visible | Preview hidden |
+| --- | --- | --- |
+| Under 2 seconds | Every new frame | Every new frame |
+| 2 to under 10 seconds | 100 ms | 100 ms |
+| 10 to under 30 seconds | 200 ms | 500 ms |
+| 30 seconds or more | 500 ms | 1,000 ms |
 
 The camera stays active. EyeGuard releases skipped frames before making a
 bitmap or running MediaPipe. CameraX may also drop frames before the analyzer
-receives them. A processed frame with a face restores full speed immediately.
-After a long absence, the next check can take about half a second plus camera
-and processing delays. Blinks before that check can be missed.
+receives them. A processed frame with a face ends absence throttling.
+After a long absence the next check can take about one second in the
+background, plus camera and processing delays. Blinks before that check
+can be missed.
 
 The hidden preview gets fewer UI updates. Tracking changes and reminders
 still report immediately. When rotating tightly packed RGBA frames, EyeGuard
@@ -306,6 +307,7 @@ receives a separate bitmap that is released after each check.
 From the Android directory, run
 `./gradlew.bat :app:testDebugUnitTest --tests "*FramePacerTest" --rerun-tasks`
 in PowerShell. The test replays 60 seconds of timestamped callbacks at 30 FPS.
+This benchmark simulates a visible preview at normal thermal status.
 The simulated detector only tells the scheduler whether a face is visible
 when the scheduler accepts a frame.
 
@@ -340,6 +342,48 @@ End PSS is a memory snapshot after closing the detector, not peak memory.
 Battery temperature, percentage and charge difference (where available) are
 for the whole phone. Short sessions may show no measurable battery change.
 Do not infer a battery saving percentage from skipped checks.
+
+## Gaming and thermal protection
+
+For demanding games, expand the EyeGuard monitoring notification and tap
+**Pause** to release the camera and model. EyeGuard does not inspect which
+other apps you use. Tracking, reminders and calibration stop during a pause.
+Use **Resume** in the notification or **Resume monitoring** in EyeGuard.
+In automatic mode, locking and unlocking keeps a manual pause in place.
+In a manual session, switching the screen off still ends the session.
+**Stop** ends the session and disables automatic monitoring.
+
+On Android 10 and later, EyeGuard uses Android's reported thermal stress level
+(not a fixed battery-temperature threshold). During moderate stress the camera
+analyzer applies a 65 ms minimum interval between checks, even if optional
+face-absence throttling is disabled. This may affect fast-blink detection.
+
+Android thermal status 3 or higher immediately pauses monitoring and releases
+the camera and model. This resets pending blinks and reminder windows while
+keeping session totals and the last completed calibration. The app shows the
+reported status and a countdown during recovery. Two timers run in parallel.
+
+- After 30 continuous seconds at status 0 or 1, full-speed monitoring resumes.
+- After 60 continuous seconds below 3, monitoring can resume at reduced
+  speed even if the phone stays at 2 or moves between 1 and 2. The first
+  timer can still restore full speed later.
+
+Status 3 or higher, or an unavailable reading, clears both timers. The
+service checks again at least every 10 seconds while awake during an
+automatic heat pause. A manual pause, screen lock or stopped session still
+blocks the camera. These time limits are EyeGuard settings. They are not
+temperature thresholds or Android defaults.
+
+Android 8/9 do not expose this thermal-status interface; existing screen-lock
+and manual-stop behavior remains unchanged. This protection is not a measured
+battery-saving guarantee. Compare performance on a real device with normal
+and heavy app usage to evaluate the effect.
+
+To verify without deliberately heating the phone, enable automatic monitoring
+and switch to another app. Pause from the notification and check that the
+camera indicator clears. Lock and unlock, verify it stays off, then resume.
+Check that tracked time excludes the pause. Stop while paused and make sure
+unlocking no longer starts monitoring. A pause interrupts the battery test.
 
 ## Battery comparison (debug only)
 

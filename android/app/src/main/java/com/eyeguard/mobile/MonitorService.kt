@@ -15,6 +15,7 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Size
 import android.view.Display
 import android.view.Surface
@@ -42,6 +43,11 @@ data class MonitorState(
     val reading: Reading = Reading(),
     val message: String = "Ready to start",
     val paused: Boolean = false,
+    val thermalPaused: Boolean = false,
+    val thermalLimited: Boolean = false,
+    val thermalStatusCode: Int? = null,
+    val thermalRecoveryAtMs: Long? = null,
+    val userPaused: Boolean = false,
 )
 
 class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
@@ -57,6 +63,10 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private val thermal = ThermalGuard()
+    private var statusCode: Int? = null
+    private val thermalStatus by lazy { ThermalStatusSource(this) }
+    private val thermalCheck = Runnable { updateScreen() }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private val store by lazy { ReminderStore(this) }
     private val reminders by lazy { SmartReminders(store.history()) }
@@ -79,6 +89,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     private val daily = DailyAccumulator()
     private var capture = Capture.STOPPED
     private var automatic = false
+    private var userPaused = false
     private var cameraState: LiveData<CameraState>? = null
     @Volatile private var analyzer: EyeAnalyzer? = null
 
@@ -86,8 +97,8 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         if (capture == Capture.ACTIVE) {
             val previous = state.value.reading
             reminderProgress.value = null
-            state.value = MonitorState(true, previous.copy(tracking = false, perMinute = null,
-                distance = Distance.Waiting), "Waiting for camera")
+            state.value = state.value.copy(reading = previous.copy(tracking = false, perMinute = null,
+                distance = Distance.Waiting), message = "Waiting for camera")
         }
     }
 
@@ -120,7 +131,8 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
                     lighting == Lighting.ENHANCED -> "Tracking eyes · Low light"
                     else -> "Tracking eyes"
                 }
-                state.value = MonitorState(true, reading, message)
+                state.value = MonitorState(true, reading, message,
+                    thermalLimited = thermal.mode == ThermalMode.LIMITED, thermalStatusCode = statusCode)
                 main.removeCallbacks(expireReading)
                 if (reading.tracking) main.postDelayed(expireReading, 1000)
                 // The displayed number is rounded and can be held through a blink.
@@ -136,6 +148,7 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
             if (analyzer === owner) finishSession("Eye tracking failed. Try restarting the session.")
         } })
         owner.reminderOptions = options
+        owner.thermalLimited = thermal.mode == ThermalMode.LIMITED
         return owner
     }
 
@@ -159,6 +172,9 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
             addAction(Intent.ACTION_USER_PRESENT)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         displays.registerDisplayListener(this, main)
+        thermalStatus.start { sample ->
+            if (capture != Capture.STOPPED) updateScreen(thermalSample = sample)
+        }
     }
 
     private fun notification(channel: String) = Notification.Builder(this, channel)
@@ -180,16 +196,24 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
     }
 
     private fun statusNotice(): Notification {
+        val toggle = PendingIntent.getService(this, 3, Intent(this, MonitorService::class.java)
+            .setAction(if (userPaused) RESUME_SESSION else PAUSE_SESSION), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, MonitorService::class.java)
             .setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val paused = capture == Capture.PAUSED
         return notification("session").setOngoing(true).setOnlyAlertOnce(true)
             .setContentTitle(if (paused) "EyeGuard paused" else "EyeGuard is monitoring blinks and distance")
             .setContentText(when {
+                userPaused -> "Camera off · Tap Resume to continue"
+                paused && thermal.mode == ThermalMode.PAUSED && thermal.recoveryAt != null ->
+                    "Cooling down · Waiting to resume automatically"
+                paused && thermal.mode == ThermalMode.PAUSED -> "Camera off · Cooling down"
                 paused -> "Camera off · Resumes when you unlock"
+                thermal.mode == ThermalMode.LIMITED -> "Reduced processing · Thermal protection"
                 automatic -> "Front camera active · Pauses on lock"
                 else -> "Front camera active · Processing on this phone"
             })
+            .addAction(Notification.Action.Builder(null, if (userPaused) "Resume" else "Pause", toggle).build())
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
     }
 
@@ -198,6 +222,16 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         if (intent == null || intent.action == STOP) {
             if (intent?.action == STOP) automaticMonitoring = false
             finishSession()
+            return START_NOT_STICKY
+        }
+        if (intent.action == PAUSE_SESSION || intent.action == RESUME_SESSION) {
+            // A stale control must never create a new camera session.
+            if (capture == Capture.STOPPED) stopSelf()
+            else {
+                userPaused = intent.action == PAUSE_SESSION
+                pauseRequested = userPaused
+                updateScreen()
+            }
             return START_NOT_STICKY
         }
         if (intent.action == RESUME_AUTO && !automaticMonitoring) {
@@ -220,15 +254,19 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         }
         try {
             automatic = enable
+            userPaused = false
             capture = captureState(Capture.ACTIVE, automatic)
             if (capture == Capture.STOPPED) {
                 finishSession("Unlock your phone to start.")
                 return START_NOT_STICKY
             }
+            refreshThermal(thermalStatus.current())
+            capture = allowedCapture(capture, thermal.mode, userPaused = false)
             val notice = statusNotice()
             if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(STATUS, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
             } else startForeground(STATUS, notice)
+            pauseRequested = false
             if (automatic) automaticMonitoring = true
             state.value = MonitorState(true, message = "Starting front camera")
             if (capture == Capture.ACTIVE) connectCamera() else pauseCamera()
@@ -246,18 +284,50 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         }
     }
 
-    private fun updateScreen(screenOff: Boolean = false) {
-        if (capture == Capture.PAUSED && !automaticMonitoring) {
+    private fun refreshThermal(sample: ThermalReading?) {
+        val now = SystemClock.elapsedRealtime()
+        statusCode = sample?.status
+        if (sample != null) thermal.update(sample.level, now) else thermal.resetRecovery()
+        analyzer?.thermalLimited = thermal.mode == ThermalMode.LIMITED
+        main.removeCallbacks(thermalCheck)
+        if (capture != Capture.STOPPED && !userPaused && thermalStatus.supported) {
+            // Recheck after a recovery deadline even if there is no new
+            // thermal callback. Poll as a fallback for missed callbacks.
+            val untilRecovery = thermal.recoveryAt?.minus(now)
+            val delay = if (untilRecovery != null && untilRecovery > 0)
+                minOf(10_000L, untilRecovery) else 10_000L
+            main.postDelayed(thermalCheck, delay)
+        }
+    }
+
+    private fun updateScreen(
+        screenOff: Boolean = false,
+        thermalSample: ThermalReading? = thermalStatus.current(),
+    ) {
+        if (capture == Capture.STOPPED) return
+        // Manual sessions may pause for heat even when automatic is disabled.
+        // An explicit stop/disabled automatic session must still end.
+        if (capture == Capture.PAUSED && automatic && !automaticMonitoring) {
             finishSession()
             return
         }
-        val next = captureState(capture, automatic, screenOff)
-        if (capture == next) {
-            if (screenOff && capture == Capture.PAUSED) unlockWatch.paused()
-            return
-        }
+        val previousThermal = thermal.mode
+        val previousDeadline = thermal.recoveryAt
+        refreshThermal(thermalSample)
+        val next = allowedCapture(captureState(capture, automatic, screenOff), thermal.mode, userPaused)
         if (next == Capture.STOPPED || !canMonitor()) {
             finishSession("Session ended")
+            return
+        }
+        if (capture == next) {
+            val recoveryChanged = thermal.mode == ThermalMode.PAUSED &&
+                (previousDeadline != thermal.recoveryAt || state.value.thermalStatusCode != statusCode)
+            if (previousThermal != thermal.mode || state.value.userPaused != userPaused || recoveryChanged) {
+                if (capture == Capture.PAUSED) publishPausedState()
+                else state.value = state.value.copy(
+                    thermalLimited = thermal.mode == ThermalMode.LIMITED, thermalStatusCode = statusCode)
+                refreshNotice()
+            }
             return
         }
         capture = next
@@ -271,19 +341,34 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private fun pauseCamera() {
         releaseCamera()
-        unlockWatch.paused()
+        publishPausedState()
+    }
+
+    private fun publishPausedState() {
+        if (userPaused || thermal.mode == ThermalMode.PAUSED) unlockWatch.stop()
+        else unlockWatch.paused()
         val reading = state.value.reading
+        val cooling = thermal.mode == ThermalMode.PAUSED
+        val message = when {
+            userPaused -> "Monitoring paused"
+            cooling -> "Paused to cool down"
+            else -> "Paused until unlock"
+        }
         state.value = MonitorState(true, reading.copy(tracking = false, perMinute = null,
             distance = Distance.Waiting, minuteWaitSeconds = 60,
             calibration = CalibrationState(calibrated = reading.calibration.calibrated)),
-            "Paused until unlock", paused = true)
+            message, paused = true, userPaused = userPaused,
+            thermalStatusCode = statusCode, thermalRecoveryAtMs = if (cooling) thermal.recoveryAt else null,
+            thermalPaused = cooling, thermalLimited = thermal.mode == ThermalMode.LIMITED)
     }
 
     private fun connectCamera() {
         unlockWatch.stop()
         val owner = newAnalyzer()
         analyzer = owner
-        state.value = state.value.copy(paused = false, message = "Starting front camera")
+        state.value = state.value.copy(paused = false, message = "Starting front camera",
+            thermalStatusCode = statusCode, thermalRecoveryAtMs = null,
+            userPaused = false, thermalPaused = false, thermalLimited = thermal.mode == ThermalMode.LIMITED)
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             if (analyzer !== owner) return@addListener
@@ -392,9 +477,12 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
 
     private fun finishSession(message: String = "Session complete") {
         unlockWatch.stop()
+        main.removeCallbacks(thermalCheck)
         capture = Capture.STOPPED
         releaseCamera()
-        state.value = state.value.copy(active = false, paused = false, message = message)
+        state.value = state.value.copy(active = false, paused = false, message = message,
+            thermalStatusCode = null, thermalRecoveryAtMs = null,
+            userPaused = false, thermalPaused = false, thermalLimited = false)
         stopSelf()
     }
 
@@ -403,10 +491,14 @@ class MonitorService : LifecycleService(), DisplayManager.DisplayListener {
         unlockWatch.stop()
         unregisterReceiver(screenEvents)
         displays.unregisterDisplayListener(this)
+        thermalStatus.close()
+        main.removeCallbacks(thermalCheck)
         if (capture != Capture.STOPPED) {
             capture = Capture.STOPPED
             releaseCamera()
-            state.value = state.value.copy(active = false, paused = false, message = "Session complete")
+            state.value = state.value.copy(active = false, paused = false, message = "Session complete",
+                thermalStatusCode = null, thermalRecoveryAtMs = null,
+                userPaused = false, thermalPaused = false, thermalLimited = false)
         }
         worker.shutdown()
         stopForeground(STOP_FOREGROUND_REMOVE)

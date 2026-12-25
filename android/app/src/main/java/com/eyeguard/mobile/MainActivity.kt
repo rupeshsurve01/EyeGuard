@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 internal val ink = Color(0xFF153F3C)
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
         if (canMonitor()) {
             needsSettings = false
             val session = MonitorService.state.value
-            if (automaticMonitoring && (!session.active || session.paused)) begin(true)
+            if (automaticMonitoring && !pauseRequested && (!session.active || session.paused)) begin(true)
         } else if (automaticMonitoring) needsSettings = true
     }
 
@@ -117,6 +119,8 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = lightColorScheme(primary = pine, background = cream)) {
                 MonitorScreen(state, needsSettings, automatic, onAutomatic = { enabled ->
                     if (enabled) start(true) else stopMonitoring()
+                }, onResumeMonitoring = {
+                    startService(Intent(this, MonitorService::class.java).setAction(RESUME_SESSION))
                 }, onAction = {
                     when {
                         state.active -> stopMonitoring()
@@ -133,7 +137,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MonitorScreen(
     state: MonitorState, needsSettings: Boolean, automatic: Boolean,
-    onAutomatic: (Boolean) -> Unit, onAction: () -> Unit,
+    onAutomatic: (Boolean) -> Unit, onResumeMonitoring: () -> Unit, onAction: () -> Unit,
 ) {
     val data = state.reading
     val banner by MonitorService.banner.collectAsStateWithLifecycle()
@@ -211,7 +215,13 @@ private fun MonitorScreen(
         DistanceGauge(if (state.active) data.distance else Distance.Waiting)
         Spacer(Modifier.height(14.dp))
         val hint = when {
+            state.userPaused -> "Camera off. Tap Resume when you want to track again."
+            state.thermalPaused -> coolingHint(state)
             state.paused -> "Camera off. Monitoring resumes when you unlock your phone."
+            state.active && state.thermalLimited -> {
+                val status = state.thermalStatusCode?.let { " · Heat level $it" }.orEmpty()
+                "Reduced speed$status. Some fast blinks may be missed."
+            }
             state.active && data.calibration.active -> "Practice blinks and time are excluded from statistics and reminders."
             state.active && !data.tracking -> "Keep both eyes in view with light on your face."
             state.active && data.perMinute == null && data.seconds >= 60 ->
@@ -235,6 +245,12 @@ private fun MonitorScreen(
             }
             Switch(checked = automatic, onCheckedChange = null)
         }
+        if (state.userPaused) {
+            OutlinedButton(onClick = onResumeMonitoring, modifier = Modifier.fillMaxWidth()) {
+                Text("Resume monitoring")
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Button(onClick = onAction, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (state.active) ink else pine),
             shape = RoundedCornerShape(18.dp)) {
@@ -249,6 +265,23 @@ private fun MonitorScreen(
             fontSize = 13.sp, textAlign = TextAlign.Center)
         if (BuildConfig.DEBUG) PerformancePanel(state.active)
     }
+}
+
+@Composable
+private fun coolingHint(state: MonitorState): String {
+    val status = state.thermalStatusCode ?: return "Camera paused. Waiting for a heat reading from Android."
+    val deadline = state.thermalRecoveryAtMs
+        ?: return "Heat level $status. Camera paused until the phone cools below level 3."
+    fun remaining() = ((deadline - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
+    val seconds by produceState(remaining(), deadline) {
+        value = remaining()
+        while (value > 0) {
+            delay(1_000)
+            value = remaining()
+        }
+    }
+    return if (seconds > 0) "Heat level $status. Checking for a restart in ${seconds}s. Keep the phone unlocked."
+        else "Heat level $status. Checking whether monitoring can resume."
 }
 
 @Composable

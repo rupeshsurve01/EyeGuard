@@ -17,7 +17,8 @@ internal data class TrialResult(
 )
 
 internal fun testModeIssue(monitoring: Boolean, state: MonitorState, adaptive: Boolean): String? = when {
-    state.paused -> "Monitoring paused."
+    state.thermalPaused -> "Phone cooling down. Repeat this run after recovery."
+    state.paused -> "Monitoring paused. Repeat this run."
     state.active != monitoring -> "Monitoring changed during the test."
     monitoring && state.reading.calibration.active -> "Calibration interrupted the test."
     monitoring && !adaptive -> "Enable adaptive processing before the monitored run."
