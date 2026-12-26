@@ -6,7 +6,6 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -43,7 +42,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import java.util.Locale
 
 internal val ink = Color(0xFF153F3C)
@@ -218,10 +216,6 @@ private fun MonitorScreen(
             state.userPaused -> "Camera off. Tap Resume when you want to track again."
             state.thermalPaused -> coolingHint(state)
             state.paused -> "Camera off. Monitoring resumes when you unlock your phone."
-            state.active && state.thermalLimited -> {
-                val status = state.thermalStatusCode?.let { " · Heat level $it" }.orEmpty()
-                "Reduced speed$status. Some fast blinks may be missed."
-            }
             state.active && data.calibration.active -> "Practice blinks and time are excluded from statistics and reminders."
             state.active && !data.tracking -> "Keep both eyes in view with light on your face."
             state.active && data.perMinute == null && data.seconds >= 60 ->
@@ -263,25 +257,13 @@ private fun MonitorScreen(
         Spacer(Modifier.height(14.dp))
         Text("Video stays on your phone and is never saved.", color = muted,
             fontSize = 13.sp, textAlign = TextAlign.Center)
-        if (BuildConfig.DEBUG) PerformancePanel(state.active)
+        if (BuildConfig.DEBUG) PerformancePanel(state)
     }
 }
 
-@Composable
 private fun coolingHint(state: MonitorState): String {
     val status = state.thermalStatusCode ?: return "Camera paused. Waiting for a heat reading from Android."
-    val deadline = state.thermalRecoveryAtMs
-        ?: return "Heat level $status. Camera paused until the phone cools below level 3."
-    fun remaining() = ((deadline - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
-    val seconds by produceState(remaining(), deadline) {
-        value = remaining()
-        while (value > 0) {
-            delay(1_000)
-            value = remaining()
-        }
-    }
-    return if (seconds > 0) "Heat level $status. Checking for a restart in ${seconds}s. Keep the phone unlocked."
-        else "Heat level $status. Checking whether monitoring can resume."
+    return "Heat level $status. Monitoring resumes at level 4 or lower when your phone is unlocked."
 }
 
 @Composable
@@ -362,7 +344,43 @@ private fun BlinkCalibrationControls(reading: Reading) {
 }
 
 @Composable
-private fun PerformancePanel(active: Boolean) {
+private fun ThermalStatusIndicator(state: MonitorState) {
+    val context = LocalContext.current
+    val source = remember(context) { ThermalStatusSource(context) }
+    var idleReading by remember { mutableStateOf<ThermalReading?>(null) }
+    // While monitoring, reuse the service listener. Only observe independently for camera-off tests.
+    if (!state.active && source.supported) {
+        LifecycleStartEffect(source) {
+            idleReading = source.current()
+            source.start { idleReading = it }
+            onStopOrDispose { source.close() }
+        }
+    }
+    val reading = if (state.active) state.thermalStatusCode?.let(::thermalReading) else idleReading
+    val label = when {
+        !source.supported -> "Requires Android 10+"
+        reading == null -> "Unavailable"
+        else -> "${reading.status} · ${reading.label}"
+    }
+    val tint = when (reading?.status) {
+        null -> muted
+        0, 1 -> pine
+        2 -> Color(0xFF895300)
+        else -> Color(0xFFA12B23)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Thermal status", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
+        Text(label, color = tint, fontWeight = FontWeight.SemiBold)
+    }
+    state.thermalPeak?.let { peak ->
+        val title = if (state.active) "Session peak" else "Last session peak"
+        Text("$title · $peak (${thermalReading(peak)?.label})", color = muted, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun PerformancePanel(state: MonitorState) {
+    val active = state.active
     var expanded by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
         Text(if (expanded) "Hide performance test" else "Performance test")
@@ -372,6 +390,8 @@ private fun PerformancePanel(active: Boolean) {
     val summaries by PerformanceTest.summaries.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ThermalStatusIndicator(state)
+        HorizontalDivider()
         BatteryComparison()
         HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {

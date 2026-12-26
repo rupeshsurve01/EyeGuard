@@ -2,7 +2,6 @@ package com.eyeguard.mobile
 
 // Called on the camera worker. Only a model result with no face starts
 // absence throttling. A blink, unreadable iris or hidden preview cannot.
-// An independent thermal limit may cap the rate while the phone is warm.
 internal class FramePacer(private val adaptive: Boolean = true) {
     private var missingSince: Long? = null
     private var lastProcessed = -1L
@@ -10,7 +9,7 @@ internal class FramePacer(private val adaptive: Boolean = true) {
     var skipped = 0L
         private set
 
-    fun accept(timeMs: Long, minimumIntervalMs: Long = 0L, background: Boolean = false): Boolean {
+    fun accept(timeMs: Long, background: Boolean = false): Boolean {
         if (timeMs <= lastDelivered) return false
         if (timeMs - lastDelivered > 1000) missingSince = null
         lastDelivered = timeMs
@@ -23,7 +22,7 @@ internal class FramePacer(private val adaptive: Boolean = true) {
             absent >= 2_000 -> 100L
             else -> 0L
         }
-        if (lastProcessed >= 0 && timeMs - lastProcessed < maxOf(interval, minimumIntervalMs)) {
+        if (lastProcessed >= 0 && timeMs - lastProcessed < interval) {
             skipped++
             return false
         }

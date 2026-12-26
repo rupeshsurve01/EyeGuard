@@ -30,159 +30,88 @@ class ThermalGuardTest {
         assertEquals((returned.first()..61_200L step 50).toList(), returned)
     }
 
-    @Test fun thirtyFpsWithVisibleFaceOnlyGetsLimitedDuringHeat() {
+    @Test fun visibleFaceHasNoAppThermalFrameLimitThroughCritical() {
+        val guard = ThermalGuard()
         val pacer = FramePacer()
-        fun checks(start: Long, limit: Long) = (0 until 1800).count { frame ->
-            val accepted = pacer.accept(start + (frame * 1000L / 30), limit, background = true)
-            if (accepted) pacer.observedFace(true)
-            accepted
-        }
-        assertEquals(1800, checks(0, 0))
-        assertEquals(900, checks(60_000, THERMAL_MIN_INTERVAL_MS))
-        assertEquals(1800, checks(120_000, 0))
-    }
-
-    @Test fun normalAndModerateDoNotPauseCamera() {
-        val guard = ThermalGuard()
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 0))
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.MODERATE, 100))
-        assertEquals(Capture.ACTIVE, allowedCapture(Capture.ACTIVE, guard.mode, userPaused = false))
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.COOL, 200))
-        assertEquals(30_200L, guard.recoveryAt ?: -1L)
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.COOL, 30_199))
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 30_200))
-        assertNull(guard.recoveryAt)
-    }
-
-    @Test fun severePausesAndCoolReadingsRestoreFullSpeedSooner() {
-        val guard = ThermalGuard()
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.SEVERE, 0))
-        assertEquals(Capture.PAUSED, allowedCapture(Capture.ACTIVE, guard.mode, userPaused = false))
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.MODERATE, 60_000))
-        assertEquals(120_000L, guard.recoveryAt)
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.COOL, 70_000))
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.COOL, 99_999))
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 100_000))
-    }
-
-    @Test fun moderateRestartsOnlyTheFullSpeedTimer() {
-        val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
-        guard.update(ThermalLevel.COOL, 1_000)
-        guard.update(ThermalLevel.MODERATE, 30_000)
-        assertEquals(61_000L, guard.recoveryAt)
-        guard.update(ThermalLevel.COOL, 31_000)
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.COOL, 60_999))
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 61_000))
-    }
-
-    @Test fun missingThermalReadingRestartsRecoveryWindow() {
-        val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
-        guard.update(ThermalLevel.COOL, 1_000)
-        guard.resetRecovery()
-        assertNull(guard.recoveryAt)
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.COOL, 31_000))
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 61_000))
-    }
-
-    @Test fun androidStatusThreeAndAboveAlwaysPause() {
-        val guard = ThermalGuard()
-        assertNull(thermalReading(-1))
-        for (status in 0..6) {
-            val sample = requireNotNull(thermalReading(status))
-            assertEquals(status, sample.status)
-            val expected = when (status) {
-                0, 1 -> ThermalMode.NORMAL
-                2 -> ThermalMode.LIMITED
-                else -> ThermalMode.PAUSED
+        for (status in 0..4) {
+            val mode = guard.update(thermalReading(status))
+            assertEquals(Capture.ACTIVE, allowedCapture(Capture.ACTIVE, mode, userPaused = false))
+            for (frame in 0 until 60) {
+                assertTrue(pacer.accept(status * 1000L + frame * 1000L / 60, background = true))
+                pacer.observedFace(true)
             }
-            assertEquals(expected, guard.update(sample.level, status * 100_000L))
         }
-        assertNull(guard.recoveryAt)
     }
 
-    @Test fun prolongedModerateHeatRecoversWithoutAnotherStatusChange() {
-        val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
-        for (time in 10_000L..60_000 step 10_000) {
-            assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.MODERATE, time))
-            assertEquals(70_000L, guard.recoveryAt)
+    @Test fun labelsMatchAndroidStatusCodes() {
+        val labels = listOf("Normal", "Light", "Moderate", "Severe", "Critical", "Emergency", "Shutdown")
+        labels.forEachIndexed { code, label ->
+            val reading = requireNotNull(thermalReading(code))
+            assertEquals(code, reading.status)
+            assertEquals(label, reading.label)
         }
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.MODERATE, 69_999))
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.MODERATE, 70_000))
-        assertNull(guard.recoveryAt)
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.MODERATE, 3_600_000))
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.SEVERE, 3_600_001))
     }
 
-    @Test fun fluctuatingBelowSevereResumesLimitedThenCompletesCoolWindow() {
-        val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
-        for (i in 1..6) {
-            val sample = if (i % 2 == 0) ThermalLevel.COOL else ThermalLevel.MODERATE
-            assertEquals(ThermalMode.PAUSED, guard.update(sample, i * 10_000L))
+    @Test fun emergencyAndShutdownPauseEvenAtSessionStart() {
+        for (code in 5..6) {
+            val guard = ThermalGuard()
+            assertEquals(ThermalMode.PAUSED, guard.update(thermalReading(code)))
+            assertEquals(Capture.PAUSED, allowedCapture(Capture.ACTIVE, guard.mode, userPaused = false))
         }
-        assertEquals(70_000L, guard.recoveryAt)
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.COOL, 70_000))
-        assertEquals(90_000L, guard.recoveryAt)
-        assertEquals(ThermalMode.NORMAL, guard.update(ThermalLevel.COOL, 90_000))
     }
 
-    @Test fun repeatedSevereOrMissingReadingsCannotAdvanceRestart() {
+    @Test fun firstReadingOfFourOrLowerResumesWithoutDelay() {
+        for (hot in 5..6) for (recovered in 0..4) {
+            val guard = ThermalGuard()
+            guard.update(thermalReading(hot))
+            assertEquals(ThermalMode.NORMAL, guard.update(thermalReading(recovered)))
+            val unlocked = screenTransition(Capture.PAUSED, true, true, false)
+            assertEquals(Capture.ACTIVE, allowedCapture(unlocked, guard.mode, userPaused = false))
+        }
+    }
+
+    @Test fun everyCrossingOfTheEmergencyBoundaryTakesEffect() {
         val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
-        guard.update(ThermalLevel.MODERATE, 10_000)
-        guard.update(ThermalLevel.SEVERE, 69_999)
-        assertNull(guard.recoveryAt)
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.MODERATE, 70_000))
-        assertEquals(130_000L, guard.recoveryAt)
-        guard.resetRecovery()
-        assertNull(guard.recoveryAt)
-        assertEquals(ThermalMode.PAUSED, guard.update(ThermalLevel.MODERATE, 130_000))
-        assertEquals(ThermalMode.LIMITED, guard.update(ThermalLevel.MODERATE, 190_000))
-        assertEquals(Capture.PAUSED, allowedCapture(Capture.ACTIVE, guard.mode, userPaused = true))
-        assertEquals(Capture.PAUSED, allowedCapture(Capture.PAUSED, guard.mode, userPaused = false))
-        assertEquals(Capture.STOPPED, allowedCapture(Capture.STOPPED, guard.mode, userPaused = false))
-        assertEquals(Capture.ACTIVE, allowedCapture(Capture.ACTIVE, guard.mode, userPaused = false))
+        for (status in listOf(4, 5, 6, 5, 4, 5, 4, 3, 0)) {
+            val expected = if (status >= 5) ThermalMode.PAUSED else ThermalMode.NORMAL
+            assertEquals(expected, guard.update(thermalReading(status)))
+        }
+    }
+
+    @Test fun missingOrInvalidReadingsCannotRestartTheCamera() {
+        val guard = ThermalGuard()
+        assertEquals(ThermalMode.NORMAL, guard.update(null))
+        assertNull(guard.peak)
+        guard.update(ThermalReading.EMERGENCY)
+        assertEquals(ThermalMode.PAUSED, guard.update(null))
+        assertEquals(ThermalMode.PAUSED, guard.update(thermalReading(-1)))
+        assertEquals(ThermalMode.PAUSED, guard.update(thermalReading(7)))
+        assertEquals(ThermalMode.NORMAL, guard.update(ThermalReading.CRITICAL))
+    }
+
+    @Test fun peakSurvivesCoolingAndIsSeparateForEachSession() {
+        val guard = ThermalGuard()
+        for (code in listOf(1, 3, 5, 2, 0)) guard.update(thermalReading(code))
+        guard.update(null)
+        assertEquals(5, guard.peak)
+        val next = ThermalGuard()
+        next.update(ThermalReading.NORMAL)
+        assertEquals(0, next.peak)
     }
 
     @Test fun thermalRecoveryCannotBypassLockOrRestartStoppedSession() {
         val guard = ThermalGuard()
-        guard.update(ThermalLevel.SEVERE, 0)
+        guard.update(ThermalReading.EMERGENCY)
         assertEquals(Capture.PAUSED, allowedCapture(
             screenTransition(Capture.ACTIVE, false, true, false), guard.mode, userPaused = false))
         assertEquals(Capture.STOPPED, allowedCapture(
             screenTransition(Capture.PAUSED, false, false, false), guard.mode, userPaused = false))
-        guard.update(ThermalLevel.COOL, 100)
-        guard.update(ThermalLevel.COOL, 30_100)
+        guard.update(ThermalReading.CRITICAL)
         assertEquals(Capture.PAUSED, allowedCapture(
             screenTransition(Capture.PAUSED, true, true, true), guard.mode, userPaused = false))
         assertEquals(Capture.ACTIVE, allowedCapture(
             screenTransition(Capture.PAUSED, true, true, false), guard.mode, userPaused = false))
         assertEquals(Capture.STOPPED, allowedCapture(
             screenTransition(Capture.STOPPED, true, true, false), guard.mode, userPaused = false))
-    }
-
-    @Test fun thermalCapAppliesEvenWithTheOptionalAbsentFacePacerDisabled() {
-        val pacer = FramePacer(false)
-        assertTrue(pacer.accept(0, THERMAL_MIN_INTERVAL_MS))
-        assertFalse(pacer.accept(33, THERMAL_MIN_INTERVAL_MS))
-        assertTrue(pacer.accept(66, THERMAL_MIN_INTERVAL_MS))
-        assertTrue(pacer.accept(99)) // Full-speed sampling restores after cooling.
-        assertEquals(1L, pacer.skipped)
-    }
-
-    @Test fun absenceThrottlingStillTakesPriorityOverThermalCap() {
-        val pacer = FramePacer()
-        assertTrue(pacer.accept(0, THERMAL_MIN_INTERVAL_MS))
-        pacer.observedFace(false)
-        for (t in 66L..1980L step 66L) {
-            assertTrue(pacer.accept(t, THERMAL_MIN_INTERVAL_MS))
-            pacer.observedFace(false)
-        }
-        assertFalse(pacer.accept(2_000, THERMAL_MIN_INTERVAL_MS))
-        assertFalse(pacer.accept(2_079, THERMAL_MIN_INTERVAL_MS))
-        assertTrue(pacer.accept(2_080, THERMAL_MIN_INTERVAL_MS))
     }
 }
