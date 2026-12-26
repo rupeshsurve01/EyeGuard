@@ -353,26 +353,30 @@ In automatic mode, locking and unlocking keeps a manual pause in place.
 In a manual session, switching the screen off still ends the session.
 **Stop** ends the session and disables automatic monitoring.
 
-On Android 10 and later, EyeGuard uses Android's reported thermal stress level
-(not a fixed battery-temperature threshold). During moderate stress the camera
-analyzer applies a 65 ms minimum interval between checks, even if optional
-face-absence throttling is disabled. This may affect fast-blink detection.
+On Android 10 and later, EyeGuard uses the thermal status reported by Android.
+The status is a severity level, independent of the battery temperature in °C.
 
-Android thermal status 3 or higher immediately pauses monitoring and releases
-the camera and model. This resets pending blinks and reminder windows while
-keeping session totals and the last completed calibration. The app shows the
-reported status and a countdown during recovery. Two timers run in parallel.
+| Android status | EyeGuard behaviour |
+| --- | --- |
+| 0 Normal, 1 Light, 2 Moderate | Normal processing with no thermal frame cap |
+| 3 Severe, 4 Critical | Same processing, though Android may throttle the phone |
+| 5 Emergency, 6 Shutdown | Pause monitoring and release the camera and model |
 
-- After 30 continuous seconds at status 0 or 1, full-speed monitoring resumes.
-- After 60 continuous seconds below 3, monitoring can resume at reduced
-  speed even if the phone stays at 2 or moves between 1 and 2. The first
-  timer can still restore full speed later.
+After a heat pause, the first valid reading of 0–4 allows monitoring to
+resume without a countdown. A missing reading cannot restart the camera.
+The service listens for changes and checks every 10 seconds while awake
+as a fallback. A manual pause, screen lock or stopped session still blocks
+the camera. Pausing resets pending blinks and reminder windows while keeping
+session totals and the last completed calibration. Adaptive processing for an
+absent face still applies. Android can restrict the camera or shut down the
+device before the app gets a chance to resume.
 
-Status 3 or higher, or an unavailable reading, clears both timers. The
-service checks again at least every 10 seconds while awake during an
-automatic heat pause. A manual pause, screen lock or stopped session still
-blocks the camera. These time limits are EyeGuard settings. They are not
-temperature thresholds or Android defaults.
+In a debug build, open **Performance test** to see the current **Thermal
+status** and the highest status observed during the monitoring session.
+The last peak stays in memory after Stop until a new session or app restart.
+Levels 3 and 4 already indicate substantial thermal stress. Consider pausing
+manually if the phone feels hot or starts lagging. Use simulated status
+transitions in `ThermalGuardTest` to check recovery without heating a device.
 
 Android 8/9 do not expose this thermal-status interface; existing screen-lock
 and manual-stop behavior remains unchanged. This protection is not a measured

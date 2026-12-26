@@ -6,19 +6,6 @@ import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 
-internal data class ThermalReading(val status: Int, val level: ThermalLevel)
-
-@RequiresApi(29)
-internal fun thermalReading(status: Int): ThermalReading? {
-    val level = when {
-        status >= PowerManager.THERMAL_STATUS_SEVERE -> ThermalLevel.SEVERE
-        status >= PowerManager.THERMAL_STATUS_MODERATE -> ThermalLevel.MODERATE
-        status >= PowerManager.THERMAL_STATUS_NONE -> ThermalLevel.COOL
-        else -> return null
-    }
-    return ThermalReading(status, level)
-}
-
 // Keep Android 10+ calls isolated so older supported devices retain the
 // existing monitoring behavior. A missing reading never proves recovery.
 internal class ThermalStatusSource(private val context: Context) {

@@ -38,8 +38,8 @@ android {
         applicationId = "com.eyeguard.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.1.14"
+        versionCode = 16
+        versionName = "0.1.15"
     }
     // Only configure release signing when explicitly supplied by a release job.
     val signingFile = providers.environmentVariable("EYEGUARD_KEYSTORE")
