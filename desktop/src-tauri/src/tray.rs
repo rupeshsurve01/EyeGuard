@@ -17,6 +17,7 @@ pub fn camera_status(app: AppHandle, status: String) -> Result<(), String> {
     let text = match status.as_str() {
         "live" => "EyeGuard | Camera on",
         "starting" => "EyeGuard | Camera starting",
+        "paused" => "EyeGuard | Camera paused until unlock",
         _ => "EyeGuard | Camera off",
     };
     if let Some(icon) = app.tray_by_id("eyeguard") {

@@ -1,4 +1,6 @@
 mod activity;
+mod session;
+mod startup;
 mod tray;
 use tauri::Manager;
 
@@ -12,6 +14,10 @@ fn greet(name: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(windows)]
+            if let Err(error) = session::install(app) {
+                eprintln!("Windows session notifications unavailable: {error}");
+            }
             if let Err(error) = tray::install(app) {
                 eprintln!("Tray unavailable, closing will quit EyeGuard: {error}");
             }
@@ -34,6 +40,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             greet,
+            session::session_locked,
+            startup::start_with_system,
             tray::camera_status,
             activity::get_activity_status,
             activity::get_idle_time

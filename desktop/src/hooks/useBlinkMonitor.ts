@@ -12,12 +12,13 @@ import { BlinkCalibration } from "../lib/blinkCalibration";
 import { BlinkWindow } from "../lib/blinkReminder";
 
 const NO_DISTANCE: DistanceReading = { cm: null, message: "Start the camera to estimate distance" };
-const INITIAL = { distanceChecks: [] as string[], distance: NO_DISTANCE, windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, error: "", peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "", inferenceMs: 0, searching: false };
+const INITIAL = { distanceChecks: [] as string[], distance: NO_DISTANCE, windowStats: new BlinkWindow().snapshot(), sampledAt: 0, status: "Camera is off", total: 0, incomplete: false, perMinute: null as number | null, peak: null as number | null, resolution: "", fps: 0, gap: 0, decision: "", inferenceMs: 0, searching: false };
 
 export function useBlinkMonitor(
   videoRef: RefObject<HTMLVideoElement | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
-  active: boolean,
+  request: number | null,
+  onFailure: (request: number, message: string) => void,
   threshold: number,
   userActive: boolean,
   distanceFov = DEFAULT_HORIZONTAL_FOV,
@@ -63,10 +64,11 @@ export function useBlinkMonitor(
   useEffect(() => {
     calibration.current.reset();
     syncSetup();
-    if (!active) {
+    if (request === null) {
       setMetrics(INITIAL);
       return;
     }
+    const session = request;
     let cancelled = false;
     let stopFrames: (() => void) | undefined;
     let detector: import("@mediapipe/tasks-vision").FaceLandmarker | undefined;
@@ -144,12 +146,8 @@ export function useBlinkMonitor(
         stopFrames = watchCamera(source,
           (image, seconds) => processFrame(performance.now(), image, seconds),
           () => search.shouldProcess(performance.now(), calibration.current.active));
-      } catch (error) {
-        if (!cancelled) {
-          detector?.close();
-          detector = undefined;
-          setMetrics({ ...INITIAL, status: "Detection unavailable", error: `Blink detection could not start. Stop and restart the camera to retry. ${error instanceof Error ? error.message : ""}` });
-        }
+      } catch {
+        if (!cancelled) onFailure(session, "Blink detection could not start. Camera stopped. Try starting it again.");
       }
     }
 
@@ -290,19 +288,10 @@ export function useBlinkMonitor(
             total: counter.total,
             incomplete: now - lastUnreliable < 60_000,
             perMinute: now - startedAt >= 60_000 && now - lastUnreliable >= 1000 ? recent : null,
-            error: "",
           });
         }
       } catch {
-        reportFace(null);
-        calibration.current.cancel();
-        syncSetup();
-        stopFrames?.();
-        lighting.dispose();
-        detector.close();
-        detector = undefined;
-        clearOverlay();
-        setMetrics((current) => ({ ...current, distanceChecks: ["Detection stopped. Restart the camera."], distance: NO_DISTANCE, status: "Detection stopped", error: "Blink detection failed. Stop and restart the camera to retry." }));
+        if (!cancelled) onFailure(session, "Blink detection failed. Camera stopped. Try starting it again.");
       }
     }
     const save = () => historyStore.flush();
@@ -317,10 +306,10 @@ export function useBlinkMonitor(
       window.clearInterval(watchdog);
       stopFrames?.();
       lighting.dispose();
-      detector?.close();
+      try { detector?.close(); } catch (error) { console.warn("Detector cleanup failed", error); }
       clearOverlay();
     };
-  }, [active, videoRef, canvasRef, reportFace]);
+  }, [request, onFailure, videoRef, canvasRef, reportFace]);
 
   return { ...metrics, distanceStatus, setup, configure, readTotal: () => counterRef.current?.total ?? 0 };
 }

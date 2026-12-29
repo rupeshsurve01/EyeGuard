@@ -2,13 +2,12 @@ import ViewingDistance, { DistanceSettings } from "./ViewingDistance";
 import { loadOptions, settingsKey } from "../lib/distanceReminder";
 import { DEFAULT_HORIZONTAL_FOV } from "../lib/viewingDistance";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import SmartBlinkReminder, { blinkKey, recoveryKey } from "./SmartBlinkReminder";
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
-
-type CameraStatus = "off" | "starting" | "live";
+import { CameraSession, cameraOff } from "../lib/cameraSession";
 
 export default function CameraPreview({
   panel,
@@ -23,13 +22,30 @@ export default function CameraPreview({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  // Invalidates requests that finish after Stop, camera change or unmount.
-  const requestRef = useRef(0);
-  const [status, setStatus] = useState<CameraStatus>("off");
-  const [error, setError] = useState("");
+  const [{ status, request, error }, setCamera] = useState(cameraOff);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [selectedCamera, setSelectedCamera] = useState("");
+  const [ready, setReady] = useState(!isTauri());
+  const [sessionError, setSessionError] = useState("");
+  const [camera] = useState(() => new CameraSession({
+    preview: () => videoRef.current,
+    changed: setCamera,
+    connected: setSelectedCamera,
+    open: async cameraId => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera access is unavailable. Open EyeGuard on localhost or in the desktop app.");
+      }
+      return navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          ...(cameraId ? { deviceId: { exact: cameraId } } : {}),
+          width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 },
+        },
+      });
+    },
+  }));
+  const stop = camera.stop;
+  const start = (id = selectedCamera) => camera.start(id);
   const [cameraAngles, setCameraAngles] = useState<Record<string, number>>(
     () => {
       try {
@@ -81,7 +97,8 @@ export default function CameraPreview({
   const blink = useBlinkMonitor(
     videoRef,
     canvasRef,
-    status === "live",
+    status === "live" ? request : null,
+    camera.fail,
     threshold / 100,
     isActive,
     cameraFov ?? DEFAULT_HORIZONTAL_FOV,
@@ -108,115 +125,49 @@ export default function CameraPreview({
       mounted = false;
       devices?.removeEventListener("devicechange", refresh);
     };
-  }, []);
-
-  const releaseCamera = useCallback(() => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  }, []);
-
-  const stop = useCallback(() => {
-    requestRef.current += 1;
-    releaseCamera();
-    setStatus("off");
-  }, [releaseCamera]);
+  }, [status]);
 
   useEffect(() => {
     if (!isTauri()) return;
-    const listener = listen("tray-stop-camera", stop);
+    let disposed = false;
+    let receivedLockEvent = false;
+    const cleanups: (() => void)[] = [];
+    function subscribe(unlisten: () => void) {
+      if (disposed) unlisten();
+      else cleanups.push(unlisten);
+    }
+    async function connect() {
+      await Promise.all([
+        listen("tray-stop-camera", () => { if (!disposed) stop(); }).then(subscribe),
+        listen<boolean>("session-locked", ({ payload }) => {
+          if (disposed) return;
+          receivedLockEvent = true;
+          camera.setLocked(payload);
+        }).then(subscribe),
+      ]);
+      const locked = await invoke<boolean>("session_locked");
+      if (disposed) return;
+      if (!receivedLockEvent) camera.setLocked(locked);
+      setReady(true);
+    }
+    void connect().catch(() => {
+      if (!disposed) setSessionError("Unable to monitor Windows lock events. Restart EyeGuard to retry.");
+    });
     return () => {
-      void listener.then((unlisten) => unlisten());
+      disposed = true;
+      cleanups.forEach(unlisten => unlisten());
     };
-  }, [stop]);
+  }, [camera, stop]);
 
   useEffect(() => {
-    if (isTauri()) {
-      void invoke("camera_status", { status }).catch(console.error);
-    }
+    if (isTauri()) void invoke("camera_status", { status }).catch(console.error);
   }, [status]);
 
-  useEffect(
-    () => () => {
-      requestRef.current += 1;
-      releaseCamera();
-    },
-    [releaseCamera],
-  );
+  useEffect(() => () => stop(), [stop]);
 
-  async function start(cameraId = selectedCamera) {
-    const request = ++requestRef.current;
-    releaseCamera();
-    setError("");
-    setStatus("starting");
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-          "Camera access is unavailable here. Open EyeGuard on localhost or in the desktop app.",
-        );
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          ...(cameraId ? { deviceId: { exact: cameraId } } : {}),
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 60 },
-        },
-      });
-      if (request !== requestRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      // Permission reveals camera names that may be hidden before Start.
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        if (request !== requestRef.current) return;
-        setCameras(devices.filter((device) => device.kind === "videoinput"));
-      } catch {
-        // The preview can still work if device enumeration is unavailable.
-      }
-      if (request !== requestRef.current) return;
-      setSelectedCamera(
-        stream.getVideoTracks()[0]?.getSettings().deviceId ?? cameraId,
-      );
-      const video = videoRef.current;
-      if (!video)
-        throw new Error("Camera preview is unavailable. Please try again.");
-      video.srcObject = stream;
-      await video.play();
-      if (request !== requestRef.current) return;
-      stream.getVideoTracks().forEach((track) => {
-        track.onended = () => {
-          if (request !== requestRef.current) return;
-          stop();
-          setError("The camera disconnected. Reconnect it and start again.");
-        };
-      });
-      setStatus("live");
-    } catch (cause) {
-      if (request !== requestRef.current) return;
-      releaseCamera();
-      setStatus("off");
-      const name = cause instanceof Error ? cause.name : "";
-      setError(
-        name === "NotAllowedError"
-          ? "Camera permission was denied. Allow camera access in your browser or Windows settings, then try again."
-          : name === "OverconstrainedError"
-            ? "That camera is unavailable. Select another camera and try again."
-            : name === "NotFoundError"
-              ? "No webcam was found. Connect a camera and try again."
-              : name === "NotReadableError"
-                ? "The camera could not start. Close other apps using it and try again."
-                : cause instanceof Error
-                  ? cause.message
-                  : "Unable to start the camera. Please try again.",
-      );
-    }
-  }
-
-  const live = status === "live" && !blink.error;
+  const live = status === "live";
+  const paused = status === "paused";
+  const standby = paused ? "Paused until unlock" : "Camera off";
   const stats = blink.windowStats;
   const remaining = 300 - stats.seconds;
   const near = live && (blink.distance.estimateCm ?? Infinity) < distanceOptions.near;
@@ -237,17 +188,17 @@ export default function CameraPreview({
                 ? "Camera on"
                 : status === "starting"
                   ? "Connecting"
-                  : "Camera off"}
+                  : standby}
             </p>
             <p className="mt-1 text-xs text-slate-300">
-              {error ||
+              {sessionError || error ||
                 (status === "live"
-                  ? blink.error ||
-                    (blink.fps ? blink.total + " session blinks" : blink.status)
-                  : "Start monitoring from any page.")}
+                  ? (blink.fps ? blink.total + " session blinks" : blink.status)
+                  : paused ? "Monitoring will resume when you unlock Windows." : "Start monitoring from any page.")}
             </p>
             <button
               type="button"
+              disabled={!ready}
               onClick={status === "off" ? () => void start() : stop}
               className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600"
             >
@@ -258,8 +209,7 @@ export default function CameraPreview({
                   : "Stop camera"}
             </button>
             <p className="mt-2 text-xs text-slate-400">
-              Closing hides EyeGuard in the tray. The camera stays on until
-              stopped. Right-click the tray icon to quit.
+              Closing keeps EyeGuard in the tray. Locking Windows pauses the camera until unlock.
             </p>
           </div>,
           panel,
@@ -275,6 +225,7 @@ export default function CameraPreview({
         </div>
         {status === "off" ? (
           <button
+            disabled={!ready}
             onClick={() => void start()}
             className="rounded-lg bg-blue-600 px-4 py-2 font-medium hover:bg-blue-500"
           >
@@ -310,13 +261,13 @@ export default function CameraPreview({
             <span>
               {status === "starting"
                 ? "Waiting for camera permission and video…"
-                : "Camera is off"}
+                : standby}
             </span>
           </div>
         )}
       </div>
       <p className="feed-status" role="status">
-        {status === "live" ? blink.status : "Camera standby"}
+        {status === "live" ? blink.status : paused ? standby : "Camera standby"}
       </p>
       <div className="monitor-readings">
         <div>
@@ -381,11 +332,11 @@ export default function CameraPreview({
             Camera
             <select
               value={selectedCamera}
-              disabled={status === "starting"}
+              disabled={status === "starting" || paused}
               onChange={(event) => {
                 const id = event.target.value;
                 setSelectedCamera(id);
-                setError("");
+                if (error) stop();
                 if (status === "live") void start(id);
               }}
             >
@@ -496,12 +447,9 @@ export default function CameraPreview({
           </>
         )}
       </details>
-      {blink.error && status === "live" && (
-        <p role="alert" className="mt-3 text-sm text-red-400">{blink.error}</p>
-      )}
-      {error && (
+      {(sessionError || error) && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {sessionError || error}
         </p>
       )}
     </section>
