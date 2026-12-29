@@ -7,6 +7,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import SmartBlinkReminder, { blinkKey, recoveryKey } from "./SmartBlinkReminder";
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
+import { readSetting, saveSetting } from "../lib/privacy";
 import { CameraSession, cameraOff } from "../lib/cameraSession";
 
 export default function CameraPreview({
@@ -50,7 +51,7 @@ export default function CameraPreview({
     () => {
       try {
         const saved = JSON.parse(
-          localStorage.getItem("eyeguard-camera-angles-v1") ?? "{}",
+          readSetting("eyeguard-camera-angles-v1") ?? "{}",
         );
         if (!saved || typeof saved !== "object" || Array.isArray(saved))
           return {};
@@ -74,24 +75,18 @@ export default function CameraPreview({
     if (value === null) delete next[selectedCamera];
     else next[selectedCamera] = value;
     setCameraAngles(next);
-    try {
-      localStorage.setItem("eyeguard-camera-angles-v1", JSON.stringify(next));
-    } catch {
-      /* Use for this session. */
-    }
+    saveSetting("eyeguard-camera-angles-v1", JSON.stringify(next));
   }
   const [threshold, setThreshold] = useState(() => {
-    const saved = Number(localStorage.getItem("eyeguard-blink-threshold"));
+    const saved = Number(readSetting("eyeguard-blink-threshold"));
     return saved >= 25 && saved <= 80 ? saved : 55;
   });
   const [distanceOptions, setDistanceOptions] = useState(loadOptions);
-  const [smartEnabled, setSmartEnabled] = useState(() => localStorage.getItem(blinkKey) !== "false");
-  const [celebrate, setCelebrate] = useState(() => localStorage.getItem(recoveryKey) === "true");
+  const [smartEnabled, setSmartEnabled] = useState(() => readSetting(blinkKey) !== "false");
+  const [celebrate, setCelebrate] = useState(() => readSetting(recoveryKey) === "true");
   function saveDistanceOptions(next: typeof distanceOptions) {
     setDistanceOptions(next);
-    try {
-      localStorage.setItem(settingsKey, JSON.stringify(next));
-    } catch { /* Use for this session. */ }
+    saveSetting(settingsKey, JSON.stringify(next));
   }
   const [denoise, setDenoise] = useState(false);
   const blink = useBlinkMonitor(
@@ -163,7 +158,10 @@ export default function CameraPreview({
     if (isTauri()) void invoke("camera_status", { status }).catch(console.error);
   }, [status]);
 
-  useEffect(() => () => stop(), [stop]);
+  useEffect(() => () => {
+    stop();
+    if (isTauri()) void invoke("camera_status", { status: "off" }).catch(console.error);
+  }, [stop]);
 
   const live = status === "live";
   const paused = status === "paused";
@@ -310,7 +308,7 @@ export default function CameraPreview({
             celebrate={celebrate}
             onToggle={enabled => {
               setSmartEnabled(enabled);
-              localStorage.setItem(blinkKey, String(enabled));
+              saveSetting(blinkKey, String(enabled));
             }}
             live={live}
             active={isActive}
@@ -357,7 +355,7 @@ export default function CameraPreview({
           <label className="reminder-toggle mt-4">
             <input type="checkbox" checked={celebrate} onChange={e => {
               setCelebrate(e.target.checked);
-              localStorage.setItem(recoveryKey, String(e.target.checked));
+              saveSetting(recoveryKey, String(e.target.checked));
             }} />
             Notify me when my blink rate recovers
           </label>
@@ -423,7 +421,7 @@ export default function CameraPreview({
                 onChange={(event) => {
                   const next = 105 - Number(event.target.value);
                   setThreshold(next);
-                  localStorage.setItem(
+                  saveSetting(
                     "eyeguard-blink-threshold",
                     String(next),
                   );
@@ -438,7 +436,7 @@ export default function CameraPreview({
                 className="mt-2 text-blue-300 underline"
                 onClick={() => {
                   setThreshold(55);
-                  localStorage.removeItem("eyeguard-blink-threshold");
+                  saveSetting("eyeguard-blink-threshold", null);
                 }}
               >
                 Reset sensitivity

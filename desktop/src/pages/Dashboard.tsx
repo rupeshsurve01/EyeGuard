@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
+import { usePrivacy } from "../components/Privacy";
 import CameraPreview from "../components/CameraPreview";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
 import { elapsed, type Reminder } from "../config/reminders";
 import { notify } from "../lib/notify";
 
 type DashboardProps = {
+  onPrivacy: () => void;
   cameraPanel: HTMLDivElement | null;
   notificationsEnabled: boolean;
   activity: ReturnType<typeof useActivityMonitor>;
   reminders: Reminder[];
 };
 
-function Dashboard({ cameraPanel, activity, reminders, notificationsEnabled }: DashboardProps) {
+function Dashboard({ onPrivacy, cameraPanel, activity, reminders, notificationsEnabled }: DashboardProps) {
+  const { choices } = usePrivacy();
   const { isActive, activeSeconds, sessionSeconds } = activity;
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -75,15 +78,20 @@ function Dashboard({ cameraPanel, activity, reminders, notificationsEnabled }: D
         </div>
         {testing && notice && <p role="status" className="text-sm">{notice}</p>}
         <p role="status">
-          {activity.mode === "viewing"
+          {!choices.camera ? "Timed reminders are available without camera access." : activity.mode === "viewing"
             ? "Passive viewing · Face detected. Session timers are running."
             : activity.mode === "idle"
               ? "Idle · Timers resume with keyboard or mouse input, or when the camera detects a face."
               : "A live view of your blink activity."}
         </p>
       </div>
-      <CameraPreview panel={cameraPanel} isActive={isActive} reportFace={activity.reportFace}
-        notificationsEnabled={notificationsEnabled} />
+      {choices.camera ? <CameraPreview panel={cameraPanel} isActive={isActive} reportFace={activity.reportFace}
+        notificationsEnabled={notificationsEnabled} /> : (
+        <section className="monitor rounded-2xl border border-slate-800 bg-slate-900 p-6">
+          <h2 className="text-lg font-semibold">Camera features are off</h2>
+          <button className="mt-2 text-sm text-teal-300 underline" onClick={onPrivacy}>Manage camera access in Settings</button>
+        </section>
+      )}
       <section className="schedule"><h2>Session activity</h2><div><span>Active time</span><strong>{formatDuration(activeSeconds)}</strong></div>
         <div><span>Continuous session</span><strong>{formatDuration(sessionSeconds)}</strong></div>
         {reminders.filter(r => r.enabled).map(r => <div key={r.id}><span className="min-w-0 break-all">{r.title}</span>

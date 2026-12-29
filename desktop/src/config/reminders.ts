@@ -42,7 +42,9 @@ export function elapsed(r: Reminder, activity: { sessionSeconds: number; activeS
 const key = "eyeguard-reminders-v1";
 
 export function saveReminders(list: Reminder[]) {
-  localStorage.setItem(key, JSON.stringify(list.map(({ startSeconds, ...settings }) => settings)));
+  try {
+    localStorage.setItem(key, JSON.stringify(list.map(({ startSeconds, ...settings }) => settings)));
+  } catch { /* Keep the current reminders in memory. */ }
 }
 
 export function loadReminders(): Reminder[] {
@@ -57,7 +59,8 @@ export function loadReminders(): Reminder[] {
     // Recover the original switches if the saved list is unreadable.
   }
   return INITIAL_REMINDERS.map(r => {
-    const saved = localStorage.getItem("eyeguard-reminder-" + r.id);
+    let saved: string | null = null;
+    try { saved = localStorage.getItem("eyeguard-reminder-" + r.id); } catch { /* Use defaults. */ }
     return { ...r, enabled: saved === null ? r.enabled : saved === "true" };
   });
 }

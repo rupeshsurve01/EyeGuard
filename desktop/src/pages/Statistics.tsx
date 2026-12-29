@@ -1,3 +1,4 @@
+import { usePrivacy } from "../components/Privacy";
 import BlinkTrends from "../components/BlinkTrends";
 import { useEffect, useState } from "react";
 import {
@@ -16,7 +17,7 @@ function DistanceSummary({ distance }: { distance?: DistanceTotals }) {
       <h2 id="distance-summary" className="text-lg font-semibold">Camera distance today</h2>
       {percent === null || !distance ? (
         <p className="mt-2 text-sm text-slate-400">
-          No distance readings yet. Start the camera and keep both eyes visible to begin.
+          No distance readings saved for today.
         </p>
       ) : (
         <>
@@ -47,6 +48,7 @@ function average(day: Day) {
 }
 
 export default function Statistics() {
+  const { choices } = usePrivacy();
   const [now, setNow] = useState(() => new Date());
   const [offset, setOffset] = useState(0);
   useEffect(() => {
@@ -70,7 +72,9 @@ export default function Statistics() {
       <div>
         <p className="text-sm font-medium text-teal-300">Today · {label.format(now)}</p>
         <h1 className="mt-1 text-3xl font-bold">Blink and distance history</h1>
-        <p className="mt-2 text-sm text-slate-400">Daily totals include all camera sessions with reliable tracking.</p>
+        <p className="mt-2 text-sm text-slate-400">{choices.retention === 0
+          ? "Saving is off. You can enable daily history in Settings."
+          : "Daily totals include periods of reliable tracking while saving is on."}</p>
       </div>
       {historyStore.storageError && <p role="alert" className="text-amber-300">
         EyeGuard could not read or save some history. Totals may be incomplete.
@@ -102,7 +106,9 @@ export default function Statistics() {
         </div>
         <BlinkTrends days={days} />
         {!total.ms && !weekDistance.ms && <p className="mt-5 rounded-lg bg-slate-800 p-3 text-sm text-slate-300">
-          {offset ? "No tracking recorded during these dates." : "Start the camera in the sidebar. Your first tracked session will appear here automatically."}
+          {offset || !choices.retention ? "No tracking recorded during these dates."
+            : choices.camera ? "Start the camera to begin recording daily totals."
+            : "Enable camera features in Settings to begin tracking."}
         </p>}
         <div className="overflow-x-auto">
           <table className="mt-5 w-full min-w-[655px] text-right text-sm tabular-nums">
@@ -144,7 +150,7 @@ export default function Statistics() {
           Distance uses the estimate before rounding. Idle time and calibration are excluded.
         </p>
       </section>
-      <p className="text-sm text-slate-400">History stays on this device. EyeGuard saves daily counts and tracked time only. No images or video are saved.</p>
+      <p className="text-sm text-slate-400">Saved history stays on this PC. You can change retention or delete daily summaries in Settings.</p>
     </div>
   );
 }

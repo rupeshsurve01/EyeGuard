@@ -5,11 +5,6 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 #[tauri::command]
-pub fn get_activity_status() -> String {
-    "EyeGuard activity tracker is ready".to_string()
-}
-
-#[tauri::command]
 pub fn get_idle_time() -> u64 {
     #[cfg(windows)]
     {

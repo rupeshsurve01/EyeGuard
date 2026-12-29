@@ -214,11 +214,22 @@ The NSIS installer is generated under `src-tauri\target\release\bundle\nsis`.
 
 ## Privacy
 
-- Camera frames are processed on the device.
-- No video or images are uploaded or saved.
-- Daily blink counts, tracked duration, and distance summaries stay in local
-  browser storage.
-- Camera access can be stopped from the app or Windows system tray at any time.
+The [Windows privacy policy](PRIVACY.md) is bundled with the app and available
+offline at first launch and in Settings. Camera monitoring and daily summaries
+are separate choices. The camera starts only on request or when Windows resumes
+a previously active session. Timed reminders also work without camera access.
+
+Saving daily blink and distance summaries is off by default, including for
+upgrades without a recorded choice. Choosing a 7, 30 or 90 day limit requires
+confirmation before older records are removed. Users can also keep summaries
+until deleted, pause new records, or delete existing summaries without changing
+preferences. Stopping new records preserves previous days. Deleting history
+does not end a live session or disable future saves.
+
+For release, publish the reviewed policy at a stable public URL, confirm the
+support contact and enter the URL in Partner Center. Test the packaged app
+with the camera off and on, then verify Settings, reminders and local model
+loading without a network connection.
 
 ## Project Structure
 
