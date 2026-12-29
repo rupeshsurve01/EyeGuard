@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 interface SettingsProps {
   notificationsEnabled: boolean;
@@ -6,7 +7,32 @@ interface SettingsProps {
 }
 
 function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps) {
-  const [startWithSystem, setStartWithSystem] = useState(false);
+  const [startup, setStartup] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [startupError, setStartupError] = useState("");
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void invoke<boolean>("start_with_system", { enabled: null }).then(
+      value => { if (active) setStartup(value); },
+      error => { if (active) setStartupError(String(error)); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  async function toggleStartup() {
+    if (startup === null || saving) return;
+    setSaving(true);
+    setStartupError("");
+    try {
+      setStartup(await invoke<boolean>("start_with_system", { enabled: !startup }));
+    } catch (error) {
+      setStartupError(String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -38,12 +64,18 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
         </div>
 
         <div className="divide-y divide-slate-800">
-          <SettingRow
-            title="Start with system"
-            description="Launch EyeGuard automatically when your computer starts."
-            enabled={startWithSystem}
-            onToggle={() => setStartWithSystem(!startWithSystem)}
-          />
+          {isTauri() && (
+            <div>
+              <SettingRow
+                title="Start with system"
+                description="Open EyeGuard when you sign in to Windows. The camera stays off. Windows Startup Apps can override this setting."
+                enabled={startup === true}
+                disabled={startup === null || saving}
+                onToggle={toggleStartup}
+              />
+              {startupError && <p className="px-6 pb-4 text-sm" role="status">{startupError}</p>}
+            </div>
+          )}
 
           <SettingRow
             title="Desktop notifications"
@@ -62,7 +94,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            Use the sidebar to start or stop the camera from any page. Closing hides EyeGuard in the Windows system tray and keeps an active camera on. Right-click the tray icon to stop the camera or quit.
+            Use the sidebar to start or stop the camera from any page. Closing hides EyeGuard in the Windows system tray and keeps an active camera on. Locking Windows releases the camera. Unlocking starts a new session only if monitoring was running. Right-click the tray icon to stop the camera or quit.
           </p>
         </div>
         <div className="m-6 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
@@ -101,6 +133,7 @@ interface SettingRowProps {
   title: string;
   description: string;
   enabled: boolean;
+  disabled?: boolean;
   onToggle: () => void;
 }
 
@@ -108,6 +141,7 @@ function SettingRow({
   title,
   description,
   enabled,
+  disabled,
   onToggle,
 }: SettingRowProps) {
   return (
@@ -123,8 +157,9 @@ function SettingRow({
       </div>
 
       <button
+        disabled={disabled}
         onClick={onToggle}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
           enabled ? "bg-blue-600" : "bg-slate-700"
         }`}
         role="switch" aria-checked={enabled}

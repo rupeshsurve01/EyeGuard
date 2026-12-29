@@ -29,7 +29,8 @@ Reopening completes the blink. Minimum duration is 25 ms, or 12 ms with strong b
 landmark support. The maximum is 650 ms. Tracking loss clears calibration.
 The displayed peak is the strongest simultaneous score for both eyes over
 two seconds. All thresholds are provisional. Compare with manual counts.
-Stopping or switching the camera and leaving the Dashboard clear the session.
+Stopping, switching cameras or locking Windows clears the live session.
+Navigating away from Dashboard keeps monitoring active.
 The displayed last-minute count covers a rolling 60 seconds of wall time and
 includes only detected blinks. Missing faces and background pauses may lower it.
 

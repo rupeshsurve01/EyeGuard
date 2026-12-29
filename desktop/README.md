@@ -33,7 +33,7 @@ real-time wellness monitor without uploading video or recording images.
 | **Daily statistics** | Shows blink activity, tracking time, and close-viewing history across seven-day windows. |
 | **Camera controls** | Supports camera selection, live status, and graceful handling of permission or device errors. |
 | **Desktop integration** | Runs as a Windows desktop app with system-tray controls and lightweight notifications. |
-| **Local-first privacy** | Processes frames locally and stores only daily counts and tracked time. |
+| **Local-first privacy** | Processes frames locally and keeps monitoring summaries and preferences on the computer. |
 
 > Viewing-distance estimates are experimental and may be affected by camera
 > angle, lighting, glasses, zoom, and cropping.
@@ -60,6 +60,13 @@ Local activity history + wellness reminders
 The React interface runs inside a Tauri desktop shell. MediaPipe performs face
 landmark inference locally, while the Rust backend provides Windows integration
 such as tray controls and desktop notifications.
+
+### Windows camera and startup behaviour
+
+- **Start with system** is optional in the unpackaged Windows release, including the NSIS installation. It registers the current executable for the signed-in user. Windows Startup Apps can override this choice. Development builds need a running Vite server, so registration is disabled there. A future Store package needs its own manifest startup task.
+- Signing in opens EyeGuard with the camera off. Starting the camera is a separate action. Closing the window keeps monitoring in the tray when the tray is available.
+- Locking Windows releases the stream. Unlocking requests the previous device once if it was live. A new session starts with fresh calibration and counters. Saved daily totals remain. A pending camera request, a stopped session or a detector failure cannot trigger automatic restart.
+- If the device disconnects or the detector fails, correct the problem and press **Start camera**. EyeGuard does not switch to another camera automatically when the selected device is unavailable.
 
 ### Adaptive blink reminders
 

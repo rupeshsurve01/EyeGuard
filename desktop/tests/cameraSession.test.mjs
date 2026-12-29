@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CameraSession, cameraOff } from "../src/lib/cameraSession.ts";
+
+function fakeCamera(deviceId = "laptop") {
+  const track = {
+    readyState: "live",
+    getSettings: () => ({ deviceId }),
+    stop() { this.readyState = "ended"; },
+  };
+  return { track, getTracks: () => [track], getVideoTracks: () => [track] };
+}
+
+function fixture(open = () => fakeCamera()) {
+  const calls = [];
+  const video = { srcObject: null, play: async () => {} };
+  const view = { state: cameraOff, video, calls };
+  view.camera = new CameraSession({
+    preview: () => video,
+    open: async id => { calls.push(id); return open(id); },
+    connected: id => { view.connected = id; },
+    changed: state => { view.state = state; },
+  });
+  return view;
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("lock releases the camera and unlock resumes the actual device only once", async () => {
+  const f = fixture();
+  await f.camera.start("");
+  const first = f.video.srcObject;
+  f.camera.setLocked(true);
+  f.camera.setLocked(true);
+  assert.equal(first.track.readyState, "ended");
+  assert.equal(f.video.srcObject, null);
+  assert.equal(f.state.status, "paused");
+  await f.camera.start("phone");
+  f.camera.setLocked(false);
+  f.camera.setLocked(false);
+  await settle();
+  assert.deepEqual(f.calls, ["", "laptop"]);
+  assert.equal(f.state.status, "live");
+  assert.notEqual(f.video.srcObject, first);
+});
+
+test("unlock never initiates a session or reverses tray Stop", async () => {
+  const f = fixture();
+  f.camera.setLocked(true);
+  f.camera.setLocked(false);
+  assert.deepEqual(f.calls, []);
+  await f.camera.start("laptop");
+  f.camera.setLocked(true);
+  f.camera.stop();
+  f.camera.setLocked(false);
+  assert.deepEqual(f.calls, ["laptop"]);
+  assert.equal(f.state.status, "off");
+});
+
+for (const action of ["lock", "stop"]) {
+  test(action + " cancels pending permission and disposes a late stream", async () => {
+    const { promise, resolve } = Promise.withResolvers();
+    const f = fixture(() => promise);
+    const start = f.camera.start("");
+    if (action === "lock") f.camera.setLocked(true);
+    else f.camera.stop();
+    f.camera.setLocked(false);
+    const late = fakeCamera();
+    resolve(late);
+    await start;
+    assert.equal(late.track.readyState, "ended");
+    assert.equal(f.video.srcObject, null);
+    assert.equal(f.state.status, "off");
+    assert.equal(f.calls.length, 1);
+  });
+}
+
+test("a detector failure releases all tracks, retains its message and allows a manual retry", async () => {
+  const f = fixture();
+  await f.camera.start("");
+  const stream = f.video.srcObject;
+  const extra = fakeCamera().track;
+  stream.getTracks = () => [stream.track, extra];
+  f.camera.fail(f.state.request, "Model unavailable");
+  assert.equal(f.state.error, "Model unavailable");
+  assert.equal(f.state.status, "off");
+  assert.equal(f.video.srcObject, null);
+  assert.equal(stream.track.readyState, "ended");
+  assert.equal(extra.readyState, "ended");
+  f.camera.setLocked(true);
+  f.camera.setLocked(false);
+  assert.equal(f.calls.length, 1);
+  await f.camera.start("");
+  assert.equal(f.state.error, "");
+  assert.equal(f.state.status, "live");
+});
+
+test("late failures and disconnects from the old device cannot stop the new one", async () => {
+  const f = fixture(fakeCamera);
+  await f.camera.start("laptop");
+  const staleRequest = f.state.request;
+  const old = f.video.srcObject;
+  const disconnected = old.track.onended;
+  await f.camera.start("usb");
+  disconnected();
+  f.camera.fail(staleRequest, "Old model failed");
+  assert.equal(old.track.readyState, "ended");
+  assert.equal(f.connected, "usb");
+  assert.equal(f.state.status, "live");
+  assert.equal(f.video.srcObject.track.readyState, "live");
+});
+
+test("disconnect during playback startup cannot produce a false live state", async () => {
+  const f = fixture();
+  const { promise, resolve } = Promise.withResolvers();
+  f.video.play = () => promise;
+  const start = f.camera.start("");
+  await settle();
+  f.video.srcObject.track.onended();
+  resolve();
+  await start;
+  assert.equal(f.state.status, "off");
+  assert.match(f.state.error, /disconnected/);
+  assert.equal(f.video.srcObject, null);
+});
+
+test("busy camera on unlock stays off until manual retry", async () => {
+  const f = fixture(() => {
+    if (f.calls.length === 2) throw new DOMException("Busy", "NotReadableError");
+    return fakeCamera();
+  });
+  await f.camera.start("");
+  f.camera.setLocked(true);
+  f.camera.setLocked(false);
+  await settle();
+  assert.equal(f.state.status, "off");
+  assert.match(f.state.error, /other apps/);
+  f.camera.setLocked(false);
+  assert.equal(f.calls.length, 2);
+  await f.camera.start("laptop");
+  assert.equal(f.state.status, "live");
+});
