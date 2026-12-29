@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readSetting, saveSetting } from "./lib/privacy";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
@@ -16,7 +17,7 @@ function App() {
   const [reminders, setReminders] = useState<Reminder[]>(loadReminders);
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(
-    () => localStorage.getItem("eyeguard-notifications") !== "false",
+    () => readSetting("eyeguard-notifications") !== "false",
   );
 
   useReminderNotifications(reminders, activity, notificationsEnabled);
@@ -26,7 +27,7 @@ function App() {
   }, [reminders]);
 
   useEffect(() => {
-    localStorage.setItem("eyeguard-notifications", String(notificationsEnabled));
+    saveSetting("eyeguard-notifications", String(notificationsEnabled));
   }, [notificationsEnabled]);
 
   useEffect(() => {
@@ -69,7 +70,7 @@ function App() {
           {weekday:"short", month:"short", day:"numeric"}).format(new Date())}</time></header>
         <section className="content">          {/* Keep the camera session mounted when navigating. */}
           <div hidden={activePage !== "Dashboard"}>
-            <Dashboard cameraPanel={cameraPanel} notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />
+            <Dashboard onPrivacy={() => setActivePage("Settings")} cameraPanel={cameraPanel} notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />
           </div>
 
           {activePage === "Statistics" && <Statistics />}

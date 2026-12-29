@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HistoryControls, usePrivacy } from "../components/Privacy";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 interface SettingsProps {
@@ -7,6 +8,7 @@ interface SettingsProps {
 }
 
 function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps) {
+  const { choices, update } = usePrivacy();
   const [startup, setStartup] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [startupError, setStartupError] = useState("");
@@ -92,20 +94,16 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           <h2 className="text-lg font-semibold text-white">
             Privacy
           </h2>
-
-          <p className="mt-1 text-sm text-slate-400">
-            Use the sidebar to start or stop the camera from any page. Closing hides EyeGuard in the Windows system tray and keeps an active camera on. Locking Windows releases the camera. Unlocking starts a new session only if monitoring was running. Right-click the tray icon to stop the camera or quit.
-          </p>
         </div>
-        <div className="m-6 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
-          <p className="text-sm font-medium text-yellow-400">
-            Privacy first
-          </p>
-
-          <p className="mt-1 text-sm leading-6 text-slate-400">
-            EyeGuard processes frames locally. It does not record or upload video.
-          </p>
+        <div className="border-b border-slate-800">
+          <SettingRow
+            title="Camera features"
+            description="Allow on-device blink and distance monitoring. Turning this off stops the camera. Enabling it leaves the camera off until you start it."
+            enabled={choices.camera}
+            onToggle={() => update({ ...choices, camera: !choices.camera })}
+          />
         </div>
+        <HistoryControls />
       </div>
 
       {/* About */}

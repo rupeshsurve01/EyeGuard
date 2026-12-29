@@ -28,6 +28,9 @@ export function distanceTotal(days: Day[]): DistanceTotals {
   }), { ms: 0, closeMs: 0 });
 }
 const prefix = "eyeguard-history-v1-";
+const historyKey = /^eyeguard-history-v1-(\d{4}-\d{2}-\d{2})$/;
+export const retentionOptions = [0, 7, 30, 90, -1] as const;
+export type Retention = typeof retentionOptions[number]; // 0 pauses saving, -1 keeps until deleted
 
 export function localDay(date: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,6 +51,58 @@ export class BlinkHistory {
   private pending = new Set<string>();
   private lastSave = 0;
   storageError = false;
+  private retention: Retention = -1;
+  private lastPruned = "";
+
+  setRetention(days: Retention, now = new Date()) {
+    this.retention = days;
+    this.lastPruned = "";
+    if (!days) this.pending.clear();
+    return this.prune(now);
+  }
+
+  prune(now = new Date()) {
+    if (this.retention <= 0 || localDay(now) === this.lastPruned) return true;
+    const cutoff = localDay(shiftDay(now, 1 - this.retention));
+    const ok = this.removeDays(day => day < cutoff);
+    if (ok) this.lastPruned = localDay(now);
+    return ok;
+  }
+
+  clear() {
+    const ok = this.removeDays(() => true);
+    this.lastSave = 0;
+    if (ok) this.storageError = false;
+    return ok;
+  }
+
+  // Include dirty and cached days even if they have never reached disk.
+  // Iterate backwards so removing a storage key cannot skip its neighbour.
+  private removeDays(matches: (day: string) => boolean) {
+    for (const key of this.days.keys()) {
+      if (matches(key)) {
+        this.days.delete(key);
+        this.pending.delete(key);
+      }
+    }
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        const day = key && historyKey.exec(key)?.[1];
+        if (key && day && matches(day)) localStorage.removeItem(key);
+      }
+      return true;
+    } catch {
+      this.storageError = true;
+      return false;
+    }
+  }
+
+  invalidate() {
+    this.days.clear();
+    this.pending.clear();
+    this.lastPruned = "";
+  }
 
   get(key: string): Day {
     const cached = this.days.get(key);
@@ -85,7 +140,7 @@ export class BlinkHistory {
   }
 
   private recordInterval(end: Date, ms: number, blinked: boolean, add: (day: Day, part: number) => void) {
-    if (!(ms > 0 && ms <= 250)) return;
+    if (!this.retention || !(ms > 0 && ms <= 250)) return;
     const midnight = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
     const previous = Math.max(0, ms - (end.getTime() - midnight));
     if (previous > 0) {
@@ -117,6 +172,7 @@ export class BlinkHistory {
 }
 
 export const historyStore = new BlinkHistory();
+historyStore.setRetention(0);
 
 // Only count intervals bounded by two fresh measurements in the same session.
 // A held number during a blink has no estimateCm, so it cannot add time.
