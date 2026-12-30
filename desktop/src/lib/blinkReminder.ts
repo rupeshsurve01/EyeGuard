@@ -81,7 +81,7 @@ function countdown(ms: number) {
 }
 
 // Follow-ups use tracked time. The notification budget uses real time, even
-// when the camera is stopped or EyeGuard restarts.
+// when the camera is stopped or BlinkSentry restarts.
 export function reminderPlan(stats: BlinkStats, last: Checkpoint | null, sent: number[],
                              now: number, celebrate: boolean): Plan {
   const { trackedMs, average, recent } = stats;

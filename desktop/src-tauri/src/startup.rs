@@ -48,7 +48,8 @@ fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
     use std::io::ErrorKind;
     use winreg::{RegKey, enums::*};
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "EyeGuard";
+    const NAME: &str = "BlinkSentry";
+    const LEGACY: &str = "EyeGuard";
     let user = RegKey::predef(HKEY_CURRENT_USER);
     let key = match enabled {
         Some(true) => user.create_subkey(RUN)?.0,
@@ -64,6 +65,13 @@ fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
             }
         }
     };
+    // The installer keeps the old value name on upgrades so Windows can
+    // retain a user's Startup Apps override. Only manage our own executable.
+    let legacy = match key.get_value::<String, _>(LEGACY) {
+        Ok(value) => value == command,
+        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Err(e) => return Err(e),
+    };
     let read = || match key.get_value::<String, _>(NAME) {
         Ok(value) if value == command => Ok(true),
         Ok(_) => Err(std::io::Error::other(
@@ -74,9 +82,16 @@ fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
     };
     let current = read()?;
     match enabled {
-        Some(true) if !current => key.set_value(NAME, &command)?,
-        Some(false) if current => key.delete_value(NAME)?,
-        _ => return Ok(current),
+        Some(true) if !current && !legacy => key.set_value(NAME, &command)?,
+        Some(false) => {
+            if current {
+                key.delete_value(NAME)?;
+            }
+            if legacy {
+                key.delete_value(LEGACY)?;
+            }
+        }
+        _ => return Ok(current || legacy),
     }
     read()
 }

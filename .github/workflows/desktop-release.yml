@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: EyeGuard-Windows-Installer
+          name: BlinkSentry-Windows-Installer
       - name: Publish tested installer
         env:
           GH_TOKEN: ${{ github.token }}

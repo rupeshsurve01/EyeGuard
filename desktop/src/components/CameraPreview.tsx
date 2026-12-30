@@ -34,7 +34,7 @@ export default function CameraPreview({
     connected: setSelectedCamera,
     open: async cameraId => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Camera access is unavailable. Open EyeGuard on localhost or in the desktop app.");
+        throw new Error("Camera access is unavailable. Open BlinkSentry on localhost or in the desktop app.");
       }
       return navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -146,7 +146,7 @@ export default function CameraPreview({
       setReady(true);
     }
     void connect().catch(() => {
-      if (!disposed) setSessionError("Unable to monitor Windows lock events. Restart EyeGuard to retry.");
+      if (!disposed) setSessionError("Unable to monitor Windows lock events. Restart BlinkSentry to retry.");
     });
     return () => {
       disposed = true;
@@ -207,7 +207,7 @@ export default function CameraPreview({
                   : "Stop camera"}
             </button>
             <p className="mt-2 text-xs text-slate-400">
-              Closing keeps EyeGuard in the tray. Locking Windows pauses the camera until unlock.
+              Closing keeps BlinkSentry in the tray. Locking Windows pauses the camera until unlock.
             </p>
           </div>,
           panel,
@@ -320,7 +320,7 @@ export default function CameraPreview({
           />
         </div>
         {!notificationsEnabled && (smartEnabled || distanceOptions.enabled) && (
-          <p className="reminder-feedback">Reminders appear inside EyeGuard only.</p>
+          <p className="reminder-feedback">Reminders appear inside BlinkSentry only.</p>
         )}
       </div>
       <details className="device">

@@ -1,6 +1,6 @@
-# EyeGuard
+# BlinkSentry for Windows and EyeGuard for Android
 
-EyeGuard monitors blinks locally during screen use. The Windows app and the
+Both apps monitor blinks locally during screen use. The Windows app and the
 Android prototype build independently from this repository. Each package
 includes the face model and runs without a connection to the other app.
 

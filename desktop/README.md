@@ -1,4 +1,4 @@
-# EyeGuard
+# BlinkSentry
 
 <div align="center">
 
@@ -10,15 +10,15 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![License](https://img.shields.io/badge/license-TBD-lightgrey.svg)](#license)
 
-EyeGuard uses your webcam to understand eye activity and encourage better
+BlinkSentry uses your webcam to understand eye activity and encourage better
 break habits while keeping every frame on your device.
 
 </div>
 
-## Why EyeGuard?
+## Why BlinkSentry?
 
 Long screen sessions can lead to dry eyes, poor posture, and unhealthy
-proximity to the display. EyeGuard turns a standard webcam into a local,
+proximity to the display. BlinkSentry turns a standard webcam into a local,
 real-time wellness monitor without uploading video or recording images.
 
 ## Features
@@ -64,15 +64,15 @@ such as tray controls and desktop notifications.
 ### Windows camera and startup behaviour
 
 - **Start with system** is optional in the unpackaged Windows release, including the NSIS installation. It registers the current executable for the signed-in user. Windows Startup Apps can override this choice. Development builds need a running Vite server, so registration is disabled there. A future Store package needs its own manifest startup task.
-- Signing in opens EyeGuard with the camera off. Starting the camera is a separate action. Closing the window keeps monitoring in the tray when the tray is available.
+- Signing in opens BlinkSentry with the camera off. Starting the camera is a separate action. Closing the window keeps monitoring in the tray when the tray is available.
 - Locking Windows releases the stream. Unlocking requests the previous device once if it was live. A new session starts with fresh calibration and counters. Saved daily totals remain. A pending camera request, a stopped session or a detector failure cannot trigger automatic restart.
-- If the device disconnects or the detector fails, correct the problem and press **Start camera**. EyeGuard does not switch to another camera automatically when the selected device is unavailable.
+- If the device disconnects or the detector fails, correct the problem and press **Start camera**. BlinkSentry does not switch to another camera automatically when the selected device is unavailable.
 
 ### Adaptive blink reminders
 
 The first reminder needs five minutes of reliable tracking below an average
 of 10 blinks/min. Short tracking gaps pause the clock. Gaps over five seconds
-start a new window. After each reminder, EyeGuard waits for two more tracked
+start a new window. After each reminder, BlinkSentry waits for two more tracked
 minutes, then compares the latest two-minute rate with the rate at the reminder.
 
 | Latest rate or change | Response |
@@ -95,7 +95,7 @@ Distance and scheduled reminders have independent timers.
 
 ### Quick blinks and head tilt
 
-EyeGuard counts on reopening. For brief, incomplete camera samples, it checks
+BlinkSentry counts on reopening. For brief, incomplete camera samples, it checks
 up to 220 ms of recent measurements for both eyelids narrowing and reopening
 with a matching rise and fall in both closure scores. The gap and score peaks
 can fall on adjacent frames up to 45 ms apart. During the usual 200 ms cooldown,
@@ -114,21 +114,21 @@ A head tilt of about six degrees clears the current blink sequence and starts
 learning the usual eye opening at the new angle. Three consistent frames can
 establish an initial reference. The gap is measured perpendicular to the line
 between the eye corners, ignoring sideways shifts. The session total stays intact.
-If you calibrated the camera, EyeGuard temporarily uses the original model
+If you calibrated the camera, BlinkSentry temporarily uses the original model
 scores away from the calibrated angle and reapplies your calibration on return.
 These thresholds are provisional. Blinks during a change of pose or between
 captured frames can still be missed.
 
 ### How low-light correction works
 
-Every 350 ms, EyeGuard samples a small area around the eyes, or the centre of
+Every 350 ms, BlinkSentry samples a small area around the eyes, or the centre of
 the frame while looking for a face. In dim light, a WebGL 2 gamma filter lifts
 shadows while preserving highlights. The boost is capped at 2.4× to limit noise.
-If the filter is unavailable, EyeGuard uses the browser's brightness filter
+If the filter is unavailable, BlinkSentry uses the browser's brightness filter
 where supported. Normal lighting needs no correction.
 
 Only frames sent to MediaPipe are adjusted. The preview stays unchanged.
-When the raw sample falls below 13 on a 0–255 brightness scale, EyeGuard
+When the raw sample falls below 13 on a 0–255 brightness scale, BlinkSentry
 pauses blink counting and distance estimates until the lighting improves.
 The filter cannot recover detail lost to darkness or motion blur.
 
@@ -142,10 +142,10 @@ Turn it off if your processed frame rate drops or more blinks are missed.
 
 ### How desktop activity works
 
-EyeGuard checks Windows input once a second. After 60 seconds without input,
+BlinkSentry checks Windows input once a second. After 60 seconds without input,
 a recent face detection in sufficient light keeps both the active time and
 the continuous session running. The dashboard shows **Passive viewing**.
-This indicates presence only. EyeGuard cannot tell where you are looking.
+This indicates presence only. BlinkSentry cannot tell where you are looking.
 
 With no recent input, a two-second gap in face detections pauses active time
 and resets the continuous session at the next check. Stopping the camera
@@ -189,7 +189,7 @@ Studio Installer, choose **Modify** for Build Tools and check the C++ workload
 and SDK above. Reopen PowerShell after installation and rerun the command.
 See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows).
 
-Allow camera access when prompted. EyeGuard uses the bundled MediaPipe model and
+Allow camera access when prompted. BlinkSentry uses the bundled MediaPipe model and
 WASM runtime, so inference does not require a remote API. Keep the repository's
 `shared/models` directory alongside `desktop`. The Vite configs stage a verified
 copy into `public/mediapipe` for development, evaluation and production builds.
@@ -201,6 +201,19 @@ npm run tauri build
 ```
 
 The NSIS installer is generated under `src-tauri\target\release\bundle\nsis`.
+
+### Upgrading from EyeGuard
+
+BlinkSentry keeps the desktop app identifier and local storage keys so the
+same Windows profile can reuse existing preferences and statistics. Exit
+EyeGuard from its tray menu before starting BlinkSentry. Windows may list
+both applications separately. They share local data, so avoid running both
+at once or selecting an option to delete app data when removing EyeGuard.
+
+The installer carries over **Start with system** only when the existing
+EyeGuard startup command matches the previous installation. Check upgrades
+with startup both enabled and disabled. After signing back in, verify that
+only the opted-in installation launches, with the camera off.
 
 ## Commands
 

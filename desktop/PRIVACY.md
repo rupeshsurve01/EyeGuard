@@ -1,26 +1,26 @@
-# EyeGuard for Windows privacy policy
+# BlinkSentry for Windows privacy policy
 
-Last updated 29 December 2026. This policy covers the Windows desktop app.
+Last updated 30 December 2026. This policy covers the Windows desktop app.
 
 ## Camera and eye monitoring
 
-You decide whether to enable camera features. EyeGuard requests video only when you start monitoring or resume a session after unlocking Windows. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. EyeGuard does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
+You decide whether to enable camera features. BlinkSentry requests video only when you start monitoring or resume a session after unlocking Windows. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. BlinkSentry does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
 
 ## When monitoring runs
 
-Switching pages or closing the window to the system tray can leave monitoring active. Locking Windows releases the camera. Unlocking starts a fresh session if monitoring was running. To stop, use Stop camera in EyeGuard or the tray menu. You can also turn off camera features in Settings or quit from the tray. Launching at sign-in leaves the camera off.
+Switching pages or closing the window to the system tray can leave monitoring active. Locking Windows releases the camera. Unlocking starts a fresh session if monitoring was running. To stop, use Stop camera in BlinkSentry or the tray menu. You can also turn off camera features in Settings or quit from the tray. Launching at sign-in leaves the camera off.
 
 ## Reminders and preferences
 
-Even with the camera off, the app uses the time since your last keyboard or mouse input to schedule breaks. It does not read what you type. The app keeps reminder text, notification timing, privacy choices, sensitivity and other settings on this PC. A saved camera angle uses the camera's device identifier. If you enable launch at sign-in, EyeGuard registers its location with Windows for your account.
+Even with the camera off, the app uses the time since your last keyboard or mouse input to schedule breaks. It does not read what you type. The app keeps reminder text, notification timing, privacy choices, sensitivity and other settings on this PC. A saved camera angle uses the camera's device identifier. If you enable launch at sign-in, BlinkSentry registers its location with Windows for your account.
 
 ## Optional daily history
 
-If you opt in, EyeGuard keeps daily blink counts, tracked time, time with a distance estimate and time spent close to the camera. You can review these totals in Statistics. Settings lets you keep them for 7, 30 or 90 calendar days including today, or until you delete them. EyeGuard removes expired days at startup and while the app is running. Choosing to stop saving leaves previous days on this PC until you delete them or choose a new retention period.
+If you opt in, BlinkSentry keeps daily blink counts, tracked time, time with a distance estimate and time spent close to the camera. You can review these totals in Statistics. Settings lets you keep them for 7, 30 or 90 calendar days including today, or until you delete them. BlinkSentry removes expired days at startup and while the app is running. Choosing to stop saving leaves previous days on this PC until you delete them or choose a new retention period.
 
 ## Storage and deletion
 
-EyeGuard uses local app storage under your Windows user profile. It does not sync your monitoring history or preferences to an EyeGuard server. Anyone with access to your Windows profile may be able to see this data. Use Settings to delete all daily history. Deleting history leaves your preferences, reminder timing and live session in place. If saving is enabled, new activity can appear immediately. You can edit reminder text in Reminders.
+BlinkSentry uses local app storage under your Windows user profile. It does not sync your monitoring history or preferences to an BlinkSentry server. Anyone with access to your Windows profile may be able to see this data. Use Settings to delete all daily history. Deleting history leaves your preferences, reminder timing and live session in place. If saving is enabled, new activity can appear immediately. You can edit reminder text in Reminders.
 
 ## Questions
 

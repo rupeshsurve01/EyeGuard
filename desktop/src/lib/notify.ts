@@ -39,5 +39,5 @@ export async function notify(message: Nudge, enabled: () => boolean, desktop = t
     window.dispatchEvent(new CustomEvent("gentle-reminder", { detail: message }));
     onSent?.();
   }
-  return desktop && isTauri() ? "Showing inside EyeGuard. Restart the desktop app for floating reminders." : "";
+  return desktop && isTauri() ? "Showing inside BlinkSentry. Restart the desktop app for floating reminders." : "";
 }

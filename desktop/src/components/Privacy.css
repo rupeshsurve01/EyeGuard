@@ -15,16 +15,6 @@
   border: 1px solid #d5dfda;
   box-shadow: 0 12px 35px #10363309;
 }
-.privacy-welcome .brand {
-  margin: 0 0 16px;
-  font-size: 20px;
-  letter-spacing: -0.5px;
-}
-.privacy-welcome .brand-eye {
-  color: #197264;
-  width: 24px;
-  height: 24px;
-}
 .privacy-welcome h1 {
   font: 500 clamp(26px, 4.5vw, 36px)/1.1 Georgia, serif;
   letter-spacing: -0.7px;

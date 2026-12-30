@@ -26,7 +26,7 @@ pub fn session_locked() -> Result<bool, String> {
         .unwrap()
         .as_ref()
         .map(|(_, locked)| *locked)
-        .ok_or_else(|| "Windows lock detection is unavailable. Restart EyeGuard to retry.".into());
+        .ok_or_else(|| "Windows lock detection is unavailable. Restart BlinkSentry to retry.".into());
     #[cfg(not(windows))]
     Ok(false)
 }

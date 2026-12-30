@@ -35,9 +35,9 @@ function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
   return (
     <main className="privacy-welcome">
       <section aria-labelledby="privacy-title">
-        <div className="brand"><i className="brand-eye" aria-hidden="true" />EyeGuard</div>
+        <img className="brand-wordmark" src="/blinksentry-logo.png" alt="BlinkSentry" width="216" height="72" />
         <h1 id="privacy-title">Your camera, your choice</h1>
-        <p>EyeGuard counts blinks and estimates viewing distance on this PC.
+        <p>BlinkSentry counts blinks and estimates viewing distance on this PC.
           Video is never recorded or uploaded.</p>
         <p>You start the camera yourself. It can stay on in the tray, pauses when Windows locks
           and resumes on unlock. You can stop it from the tray.</p>
@@ -94,7 +94,7 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
   if (!choices) return <FirstRun choose={update} />;
   return (
     <Privacy.Provider value={{ choices, update }}>
-      {temporary && <p role="alert" className="privacy-warning">Privacy choices could not be saved. Check your settings next time you open EyeGuard.</p>}
+      {temporary && <p role="alert" className="privacy-warning">Privacy choices could not be saved. Check your settings next time you open BlinkSentry.</p>}
       {cleanupFailed && <p role="alert" className="privacy-warning">Some expired history could not be removed. Check local storage and retry.</p>}
       {children}
     </Privacy.Provider>
@@ -146,7 +146,7 @@ export function HistoryControls() {
       </select>
       <p>{choices.retention === 0 ? "Saving is off. Previously saved days stay on this PC."
         : choices.retention === -1 ? "Daily totals stay on this PC until you delete them."
-        : "Includes today. Older days are removed automatically when EyeGuard runs."}</p>
+        : "Includes today. Older days are removed automatically when BlinkSentry runs."}</p>
       <button className="delete-link" onClick={() => confirm("delete")}>Delete history</button>
       {notice && <p role="status">{notice}</p>}
       <Policy />

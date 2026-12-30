@@ -37,6 +37,6 @@ jobs:
         run: npm run tauri build
       - uses: actions/upload-artifact@v4
         with:
-          name: EyeGuard-Windows-Installer
+          name: BlinkSentry-Windows-Installer
           path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error

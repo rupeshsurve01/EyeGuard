@@ -1,4 +1,4 @@
-# EyeGuard evaluation
+# BlinkSentry evaluation
 
 Phase 3 runs the desktop blink detector on one local recording at a time. It shares
 the app's CPU model, eye landmarks, low-light handling, FaceSearch and BlinkCounter.
@@ -65,7 +65,7 @@ on recorded frames, not the camera's throughput or end-to-end notification delay
    Use the laptop camera. Save the file as `development/normal-01.mp4`.
    Later, record separate clips for quick blinks, dim light, greater distance and head movement.
 3. Check the actual duration and frame rate. Review the entire clip frame by frame in a
-   local player, without looking at EyeGuard's predictions. Use the video clock in milliseconds
+   local player, without looking at BlinkSentry's predictions. Use the video clock in milliseconds
    from the first frame. Mark the first frame of closing as `startMs` and the first frame
    back to the usual open position as `endMs`. Use presentation times for variable frame rates.
 4. Count a visible bilateral close and reopen once. Exclude winks and deliberate prolonged
