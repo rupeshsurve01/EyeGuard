@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { appearance } from "../appearance";
 import { HistoryControls, usePrivacy } from "../components/Privacy";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
@@ -39,9 +40,10 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
   return (
     <div>
       <header className="page-head">
-        <div><h1>Settings</h1><p>Manage notifications, camera access and saved data.</p></div>
+        <div><h1>Settings</h1><p>Choose how BlinkSentry looks and works on this PC.</p></div>
       </header>
       <div className="options-list">
+      <AppearancePicker />
       <section className="surface settings-group">
         <h2>General</h2>
         <div className="divide-y divide-slate-800">
@@ -80,7 +82,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
       </section>
       <section className="surface">
         <h2 className="sr-only">About BlinkSentry</h2>
-        <img className="brand-wordmark" src="/blinksentry-logo.png" alt="" width="216" height="72" />
+        <div className="brand"><img className="brand-eye" src="/blinksentry.png" alt="" />BlinkSentry</div>
 
         <div className="mt-4 space-y-2 text-sm text-slate-400">
           <p>
@@ -94,6 +96,34 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
       </section>
       </div>
     </div>
+  );
+}
+
+function AppearancePicker() {
+  const { mode, temporary } = useSyncExternalStore(appearance.subscribe, appearance.snapshot);
+  return (
+    <section className="surface appearance">
+      <div>
+        <h2 id="appearance-title">Appearance</h2>
+        <p className="hint" id="appearance-hint">
+          {temporary ? "This choice couldn’t be saved. It applies until you quit."
+            : "System follows your Windows colour mode."}
+        </p>
+      </div>
+      <div className="theme-options" role="radiogroup" aria-labelledby="appearance-title"
+        aria-describedby="appearance-hint">
+        {(["system", "light", "dark"] as const).map(option => (
+          <label key={option}>
+            <input type="radio" name="appearance" value={option} checked={mode === option}
+              onChange={() => appearance.select(option)} />
+            <span aria-hidden="true" className="theme-preview" data-mode={option}>
+              <span className="mini-window" />
+            </span>
+            <span>{option === "system" ? "System" : option === "light" ? "Light" : "Dark"}</span>
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
 

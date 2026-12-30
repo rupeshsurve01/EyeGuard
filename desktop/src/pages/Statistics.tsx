@@ -28,7 +28,7 @@ function DistanceSummary({ distance }: { distance?: DistanceTotals }) {
             </p>
           </div>
           <div aria-hidden="true" className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full bg-[#d97d39]" style={{ width: percent + "%" }} />
+            <div className="h-full bg-[var(--chart-orange)]" style={{ width: percent + "%" }} />
           </div>
         </>
       )}

@@ -20,6 +20,11 @@
 .gentle-card small { color: #96e4d7; font-size: 11px; letter-spacing: 1px; }
 .gentle-card strong { display: block; font-size: 16px; font-weight: 600; }
 .gentle-card p { margin: 2px 0 0; color: #d3e2ec; font-size: 13px; }
+.reminder-logo {
+  flex: 0 0 20px;
+  height: 20px;
+  background: var(--eye-logo) center/contain no-repeat;
+}
 .gentle-symbol {
   flex: 0 0 46px;
   height: 46px;
@@ -73,7 +78,7 @@
   font-weight: 600;
   color: #dae9e6;
 }
-.blink-heading span {
+.blink-heading span:last-child {
   margin-left: auto;
   border-radius: 20px;
   color: var(--accent);
@@ -95,6 +100,16 @@
   animation: blink-time 5s linear both;
 }
 @keyframes blink-time { to { transform: scaleX(0); } }
+[data-theme="light"] :is(.gentle-card,.blink-card) {
+  background: linear-gradient(115deg,#edf5fffc,#fffffffc);
+  border-color: #b6c7df;
+  color: var(--ink);
+}
+[data-theme="light"] :is(.gentle-card,.blink-card) p { color: var(--subtle); }
+[data-theme="light"] :is(.gentle-card small,.blink-heading) { color: #255690; }
+[data-theme="light"] .blink-card { --accent: #185dd9; }
+[data-theme="light"] .blink-card:is([data-kind="lower"],[data-kind="steady"]) { --accent: #854600; }
+[data-theme="light"] .blink-card[data-kind="recovered"] { --accent: #086851; }
 @keyframes blink-arrival {
   0%, 100% { opacity: 0; transform: translateY(6px); }
   10%, 85% { opacity: 1; transform: translateY(0); }

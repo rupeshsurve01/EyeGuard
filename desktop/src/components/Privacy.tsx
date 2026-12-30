@@ -35,7 +35,7 @@ function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
   return (
     <main className="privacy-welcome">
       <section aria-labelledby="privacy-title">
-        <img className="brand-wordmark" src="/blinksentry-logo.png" alt="BlinkSentry" width="216" height="72" />
+        <div className="brand"><img className="brand-eye" src="/blinksentry.png" alt="" />BlinkSentry</div>
         <h1 id="privacy-title">Your camera, your choice</h1>
         <p>BlinkSentry counts blinks and estimates viewing distance on this PC.
           Your video is never saved or uploaded.</p>

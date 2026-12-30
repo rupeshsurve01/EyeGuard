@@ -55,7 +55,7 @@ export function ReminderOverlay({ desktop }: { desktop: boolean }) {
     return (
       <aside className={"blink-card" + (desktop ? " floating" : "")} data-kind={next.blink.kind} role="status">
         <div className="blink-heading">
-          <img src="/blinksentry-light.png" alt="" width="20" height="20" />
+          <span aria-hidden="true" className="reminder-logo" />
           BlinkSentry
           <span>{next.blink.label}</span>
         </div>
@@ -66,7 +66,7 @@ export function ReminderOverlay({ desktop }: { desktop: boolean }) {
   }
   return (
     <aside className={"gentle-card" + (desktop ? " floating" : "")} role="status">
-      <img className="gentle-symbol" src="/blinksentry-light.png" alt="" width="46" height="46" />
+      <span aria-hidden="true" className="gentle-symbol reminder-logo" />
       <div>
         <small>BlinkSentry</small>
         <strong>{next.title}</strong>

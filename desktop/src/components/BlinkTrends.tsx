@@ -43,7 +43,7 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
                 (selected === i ? "bg-teal-400/10 text-teal-200" : "text-slate-300")}>
               <span>{showDistance && n !== null ? formatPercent(n) : format(n)}</span>
               <span className="mt-2 flex h-32 items-end justify-center border-b border-slate-700">
-                {n !== null && n > 0 && <span className={"w-1/2 max-w-12 rounded-t " + (showDistance ? "bg-[#e78b3c]" : "bg-teal-400")}
+                {n !== null && n > 0 && <span className={"w-1/2 max-w-12 rounded-t " + (showDistance ? "bg-[var(--chart-orange)]" : "bg-teal-400")}
                   style={{ height: Math.max(1, n / peak * 100) + "%" }} />}
               </span>
               <span className="mt-2 block">{date}</span>
