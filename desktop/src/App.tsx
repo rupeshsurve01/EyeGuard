@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { readSetting, saveSetting } from "./lib/privacy";
+import Icon from "./components/Icon";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
 import Reminders from "./pages/Reminders";
@@ -52,25 +53,28 @@ function App() {
     });
   }
 
-  const pages = ["Dashboard", "Statistics", "Reminders", "Settings"];
+  const pages = ["Dashboard", "Statistics", "Reminders", "Settings"] as const;
   return (
-    <div className="studio">
+    <div className="studio" data-page={activePage}>
       <aside className="rail">
         <div className="brand"><img className="brand-eye" src="/blinksentry.png" alt="" />BlinkSentry</div>
-        <nav aria-label="Main navigation">{pages.map((page, i) => (
+        <nav aria-label="Main navigation">{pages.map(page => (
           <button key={page} aria-current={activePage === page ? "page" : undefined}
-            onClick={() => setActivePage(page)}>
-            <i className={"nav-symbol symbol-" + i} aria-hidden="true" />{page}
+            onClick={() => {
+              if (page !== activePage) window.scrollTo(0, 0);
+              setActivePage(page);
+            }}>
+            <Icon name={page} />{page}
           </button>
         ))}</nav>
         <div className="rail-camera" ref={setCameraPanel} />
+        <div className="private-note"><Icon name="shield" size={16}/>On this device only</div>
       </aside>
       <main className="workspace">
-        <header className="mast"><span>{activePage}</span><time>{new Intl.DateTimeFormat(undefined,
-          {weekday:"short", month:"short", day:"numeric"}).format(new Date())}</time></header>
-        <section className="content">          {/* Keep the camera session mounted when navigating. */}
-          <div hidden={activePage !== "Dashboard"}>
-            <Dashboard onPrivacy={() => setActivePage("Settings")} cameraPanel={cameraPanel} notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />
+        <section className="content">
+          {/* Keep the camera session mounted when navigating. */}
+          <div className="dashboard-page" hidden={activePage !== "Dashboard"}>
+            <Dashboard onNavigate={page => { window.scrollTo(0, 0); setActivePage(page); }} cameraPanel={cameraPanel} notificationsEnabled={notificationsEnabled} activity={activity} reminders={reminders} />
           </div>
 
           {activePage === "Statistics" && <Statistics />}

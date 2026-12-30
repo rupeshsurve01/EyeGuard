@@ -1,3 +1,4 @@
+import Icon from "../components/Icon";
 import { useState } from "react";
 import { INITIAL_REMINDERS, type Reminder } from "../config/reminders";
 
@@ -8,9 +9,9 @@ interface Props {
   onDelete: (id: number) => void;
 }
 
-const primary = "rounded-xl bg-[#12645f] px-5 py-2.5 font-semibold text-[#ffffff] disabled:opacity-50";
-const field = "mt-2 block w-full rounded-lg border border-[#a9bbb5] bg-white px-3 py-2 font-normal";
-const card = "rounded-2xl border border-slate-800 bg-slate-900 p-5";
+const primary = "primary-action";
+const field = "form-field";
+const card = "surface";
 
 export default function Reminders({ reminders, notificationsEnabled, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState<Reminder | null>(null);
@@ -65,29 +66,32 @@ export default function Reminders({ reminders, notificationsEnabled, onSave, onD
     </form>
   );
 
-  return <div className="mx-auto max-w-4xl space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="page-intro"><h1>Reminders</h1><p>Choose what to see and how often.</p></div>
+  return <div className="reminder-page">
+    <header className="page-head">
+      <div className="page-intro"><h1>Reminders</h1><p>Set a schedule for breaks and daily habits.</p></div>
       {!draft && <button className={primary} onClick={() => setDraft({
         id: 0, title: "", description: "", interval: 30, unit: "minutes", enabled: true,
-      })}>+ Add reminder</button>}
+      })}><Icon name="plus" size={16}/>Add reminder</button>}
     </header>
-    {!notificationsEnabled && <p role="status">Notifications are off. Enable them in Settings to receive reminders.</p>}
+    <div className="options-list">
+    {!notificationsEnabled && <p role="status" className="notice">Timed reminders are paused. Turn on desktop notifications in Settings to resume them.</p>}
     {draft?.id === 0 && editor}
     {reminders.map(r => draft?.id === r.id ? <div key={r.id}>{editor}</div> :
-      <article key={r.id} className={card + " flex flex-wrap items-center gap-5"}>
-        <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
+      <article key={r.id} className={card + " option-row"}>
+        <span className={"glyph " + (r.id === 2 ? "mint" : r.id === 3 ? "violet" : "")}>
+          <Icon name={r.id === 1 ? "eye" : r.id === 2 ? "water" : r.id === 3 ? "stretch" : "Reminders"} size={22}/>
+        </span>
+        <div className="min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]">
           <h2 className="font-semibold">{r.title}</h2>
           <p className="mt-1 text-sm text-slate-400">{r.description}</p>
-          <p className="mt-2 text-sm font-medium text-[#12645f]">Every {r.interval} {r.interval === 1 ? "minute" : "minutes"}</p>
+          <p className="interval">Every {r.interval} {r.interval === 1 ? "minute" : "minutes"}</p>
         </div>
-        {!draft && <button className="rounded-lg border border-[#cad6d1] px-4 py-2 text-sm font-medium"
+        {!draft && <button className="secondary"
           aria-label={"Edit " + r.title} onClick={() => setDraft(r)}>Edit</button>}
         <button role="switch" aria-label={r.title} aria-checked={r.enabled}
           onClick={() => onSave({...r, enabled: !r.enabled})}
-          className={"relative h-6 w-11 rounded-full " + (r.enabled ? "bg-[#12645f]" : "bg-[#788680]")}>
-          <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (r.enabled ? "left-6" : "left-1")}/>
-        </button>
+          className="switch" />
       </article>)}
+    </div>
   </div>;
 }

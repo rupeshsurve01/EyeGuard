@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { usePrivacy } from "../components/Privacy";
+import Icon from "../components/Icon";
 import CameraPreview from "../components/CameraPreview";
 import { useActivityMonitor } from "../hooks/useActivityMonitor";
 import { elapsed, type Reminder } from "../config/reminders";
 import { notify } from "../lib/notify";
 
 type DashboardProps = {
-  onPrivacy: () => void;
+  onNavigate: (page: "Reminders" | "Settings") => void;
   cameraPanel: HTMLDivElement | null;
   notificationsEnabled: boolean;
   activity: ReturnType<typeof useActivityMonitor>;
   reminders: Reminder[];
 };
 
-function Dashboard({ onPrivacy, cameraPanel, activity, reminders, notificationsEnabled }: DashboardProps) {
+function Dashboard({ onNavigate, cameraPanel, activity, reminders, notificationsEnabled }: DashboardProps) {
   const { choices } = usePrivacy();
   const { isActive, activeSeconds, sessionSeconds } = activity;
   const [testing, setTesting] = useState(false);
@@ -62,42 +63,50 @@ function Dashboard({ onPrivacy, cameraPanel, activity, reminders, notificationsE
     return `${remainingSeconds}s`;
   };
 
+  const upcoming = reminders.filter(r => notificationsEnabled && r.enabled).map(r => ({
+    ...r, wait: secondsUntilNext(r, elapsed(r, activity)),
+  })).sort((a, b) => a.wait - b.wait);
   return (
-    <div className="space-y-5">
-      <div className="page-intro">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1>Eye monitor</h1>
-          <button type="button" onClick={testNotification} disabled={testing}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-teal-300 hover:bg-slate-950 disabled:opacity-60">
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 20a2.5 2.5 0 0 0 4 0" />
-            </svg>
-            Test notification
-          </button>
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Dashboard</h1>
+          <p>{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p>
         </div>
-        {testing && notice && <p role="status" className="text-sm">{notice}</p>}
-        <p role="status">
-          {!choices.camera ? "Timed reminders are available without camera access." : activity.mode === "viewing"
-            ? "Passive viewing · Face detected. Session timers are running."
-            : activity.mode === "idle"
-              ? "Idle · Timers resume with keyboard or mouse input, or when the camera detects a face."
-              : "A live view of your blink activity."}
-        </p>
-      </div>
+        <button type="button" onClick={testNotification} disabled={testing} className="secondary">
+          <Icon name="Reminders" size={16}/> {testing ? "Testing…" : "Test notification"}
+        </button>
+      </header>
+      {testing && notice && <p className="notice" role="status">{notice}</p>}
       {choices.camera ? <CameraPreview panel={cameraPanel} isActive={isActive} reportFace={activity.reportFace}
         notificationsEnabled={notificationsEnabled} /> : (
-        <section className="monitor rounded-2xl border border-slate-800 bg-slate-900 p-6">
-          <h2 className="text-lg font-semibold">Camera features are off</h2>
-          <button className="mt-2 text-sm text-teal-300 underline" onClick={onPrivacy}>Manage camera access in Settings</button>
+        <section className="camera-opt-out">
+          <h2>Camera features are off</h2>
+          <p>Your timed reminders still work.</p>
+          <button className="secondary" onClick={() => onNavigate("Settings")}>Manage camera access</button>
         </section>
       )}
-      <section className="schedule"><h2>Session activity</h2><div><span>Active time</span><strong>{formatDuration(activeSeconds)}</strong></div>
-        <div><span>Continuous session</span><strong>{formatDuration(sessionSeconds)}</strong></div>
-        {reminders.filter(r => r.enabled).map(r => <div key={r.id}><span className="min-w-0 break-all">{r.title}</span>
-          <strong>In {formatDuration(secondsUntilNext(r, elapsed(r, activity)))}</strong></div>)}
-      </section>
-    </div>
+      <div className="session-grid">
+        <section className="surface">
+          <h2>Screen activity <span className="state" data-active={isActive}>{activity.mode === "viewing" ? "Viewing" : isActive ? "Active" : "Idle"}</span></h2>
+          <div className="times">
+            <div><span>Active time</span><strong>{formatDuration(activeSeconds)}</strong></div>
+            <div><span>Continuous session</span><strong>{formatDuration(sessionSeconds)}</strong></div>
+          </div>
+          {activity.mode !== "active" && <p className="hint">{isActive
+            ? "Face detected. Timers are running."
+            : "Timers resume with activity or face detection."}</p>}
+        </section>
+        <section className="surface">
+          <h2>Upcoming reminders<button className="text-link" onClick={() => onNavigate("Reminders")}>Manage <Icon name="next" size={13}/></button></h2>
+          {!notificationsEnabled ? <button className="text-link mt-4" onClick={() => onNavigate("Settings")}>Enable notifications in Settings</button>
+            : upcoming.length === 0 && <p className="hint">No timed reminders are on.</p>}
+          {upcoming.map(r => <div key={r.id} className="upcoming">
+            <span>{r.title}</span><strong>{isActive ? "In " : "Paused · "}{formatDuration(r.wait)}</strong>
+          </div>)}
+        </section>
+      </div>
+    </>
   );
 }
 export default Dashboard;

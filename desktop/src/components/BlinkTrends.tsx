@@ -22,7 +22,7 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
   const format = (n: number | null) => n === null ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
   return (
-    <div className="mt-6 rounded-xl bg-slate-950/60 p-4">
+    <div className="mt-5 rounded-xl bg-slate-950/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">Seven-day trend</h3>
         <select aria-label="Chart measurement" value={metric}
@@ -43,7 +43,7 @@ export default function BlinkTrends({ days }: { days: (Day & { date: Date })[] }
                 (selected === i ? "bg-teal-400/10 text-teal-200" : "text-slate-300")}>
               <span>{showDistance && n !== null ? formatPercent(n) : format(n)}</span>
               <span className="mt-2 flex h-32 items-end justify-center border-b border-slate-700">
-                {n !== null && n > 0 && <span className={"w-1/2 max-w-12 rounded-t " + (showDistance ? "bg-[#d97d39]" : "bg-teal-400")}
+                {n !== null && n > 0 && <span className={"w-1/2 max-w-12 rounded-t " + (showDistance ? "bg-[#e78b3c]" : "bg-teal-400")}
                   style={{ height: Math.max(1, n / peak * 100) + "%" }} />}
               </span>
               <span className="mt-2 block">{date}</span>

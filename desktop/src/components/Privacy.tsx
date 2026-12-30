@@ -38,16 +38,16 @@ function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
         <img className="brand-wordmark" src="/blinksentry-logo.png" alt="BlinkSentry" width="216" height="72" />
         <h1 id="privacy-title">Your camera, your choice</h1>
         <p>BlinkSentry counts blinks and estimates viewing distance on this PC.
-          Video is never recorded or uploaded.</p>
-        <p>You start the camera yourself. It can stay on in the tray, pauses when Windows locks
-          and resumes on unlock. You can stop it from the tray.</p>
+          Your video is never saved or uploaded.</p>
+        <p>You choose when to start. The camera can keep running in the tray, pauses when
+          Windows locks and resumes on unlock. Stop it anytime from the tray.</p>
         <label className="save-choice">
           <input type="checkbox" checked={save} onChange={event => setSave(event.target.checked)} />
           <span>Save daily statistics on this PC
             <small>Blinks, tracking time and distance summaries. Keep until deleted or set a time limit in Settings.</small>
           </span>
         </label>
-        <p>Timed reminders work without the camera using keyboard and mouse idle time.</p>
+        <p>Prefer reminders only? Timers use keyboard and mouse idle time without the camera.</p>
         <Policy />
         <div className="privacy-actions">
           <button onClick={() => choose({ camera: false, retention: save ? -1 : 0 })}>Continue without camera</button>

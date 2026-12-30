@@ -78,7 +78,7 @@ export default function SmartBlinkReminder({
     <div>
       <label className="reminder-toggle">
         <input type="checkbox" checked={enabled} onChange={e => onToggle(e.target.checked)} />
-        Smart blink reminders
+        Low blink rate
       </label>
       {enabled && live && (
         <div className="reminder-feedback">

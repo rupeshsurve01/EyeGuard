@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import ViewingDistance, { DistanceSettings } from "./ViewingDistance";
 import { loadOptions, settingsKey } from "../lib/distanceReminder";
 import { DEFAULT_HORIZONTAL_FOV } from "../lib/viewingDistance";
@@ -170,137 +171,64 @@ export default function CameraPreview({
   const remaining = 300 - stats.seconds;
   const near = live && (blink.distance.estimateCm ?? Infinity) < distanceOptions.near;
 
+  const starting = status === "starting";
+  const action = status === "off" ? "Start camera" : starting ? "Cancel" : "Stop camera";
+  const caption = live ? "Camera on" : starting ? "Connecting" : standby;
+  const control = (
+    <button type="button" className="camera-button" disabled={!ready}
+      onClick={status === "off" ? () => void start() : stop}>
+      <Icon name={status === "off" ? "camera" : "stop"} size={17}/>{action}
+    </button>
+  );
+  const message = sessionError || error;
   return (
-    <section
-      className="monitor rounded-2xl border border-slate-800 bg-slate-900 p-6"
-      aria-labelledby="camera-heading"
-    >
-      {panel &&
-        createPortal(
-          <div className="mx-4 mt-4 rounded-xl border border-slate-700 bg-slate-950/50 p-3 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-              <span
-                className={`h-2 w-2 rounded-full ${status === "live" ? "bg-teal-400" : "bg-slate-500"}`}
-              />
-              {status === "live"
-                ? "Camera on"
-                : status === "starting"
-                  ? "Connecting"
-                  : standby}
-            </p>
-            <p className="mt-1 text-xs text-slate-300">
-              {sessionError || error ||
-                (status === "live"
-                  ? (blink.fps ? blink.total + " session blinks" : blink.status)
-                  : paused ? "Monitoring will resume when you unlock Windows." : "Start monitoring from any page.")}
-            </p>
-            <button
-              type="button"
-              disabled={!ready}
-              onClick={status === "off" ? () => void start() : stop}
-              className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 font-medium hover:bg-slate-600"
-            >
-              {status === "off"
-                ? "Start camera"
-                : status === "starting"
-                  ? "Cancel"
-                  : "Stop camera"}
-            </button>
-            <p className="mt-2 text-xs text-slate-400">
-              Closing keeps BlinkSentry in the tray. Locking Windows pauses the camera until unlock.
-            </p>
-          </div>,
-          panel,
-        )}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 id="camera-heading" className="text-lg font-semibold">
-            Camera preview
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Processed locally on your device.
-          </p>
-        </div>
-        {status === "off" ? (
-          <button
-            disabled={!ready}
-            onClick={() => void start()}
-            className="rounded-lg bg-blue-600 px-4 py-2 font-medium hover:bg-blue-500"
-          >
-            Start camera
-          </button>
-        ) : (
-          <button
-            onClick={stop}
-            className="rounded-lg bg-slate-700 px-4 py-2 font-medium hover:bg-slate-600"
-          >
-            {status === "starting" ? "Cancel" : "Stop camera"}
-          </button>
-        )}
-      </div>
-      <div className="viewfinder relative overflow-hidden">
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          className="h-full w-full -scale-x-100 object-contain"
-          aria-label="Mirrored webcam preview"
-        />
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-contain"
-        />
-        {status !== "live" && (
-          <div className="standby">
-            <div className="webcam-art" aria-hidden="true">
-              <i />
+    <section className="monitor" aria-label="Eye monitoring">
+      {panel && createPortal(
+        <div className="quick-camera">
+          <strong><i className="status-dot" data-live={live}/>{caption}</strong>
+          {message ? <p role="alert">{message}</p> : live && <p>{blink.fps ? blink.total + " session blinks" : blink.status}</p>}
+          {control}
+        </div>, panel)}
+      <div className="monitor-top">
+        <div className="viewfinder" data-live={live}>
+          <video ref={videoRef} muted playsInline aria-label="Mirrored webcam preview"/>
+          <canvas ref={canvasRef} aria-hidden="true"/>
+          <span className="camera-badge"><i className="status-dot" data-live={live}/>{caption}</span>
+          <div className="camera-bottom">
+            <div className="camera-description" role="status">
+              {live ? blink.status : starting ? "Waiting for camera permission…" :
+                paused ? "Monitoring resumes when Windows unlocks." :
+                <><Icon name="shield" size={16}/>Processed on this device</>}
             </div>
-            <span>
-              {status === "starting"
-                ? "Waiting for camera permission and video…"
-                : standby}
-            </span>
+            {control}
           </div>
-        )}
+        </div>
+        <section className="surface readings" aria-labelledby="readings-heading">
+          <h2 id="readings-heading">Blink activity</h2>
+          <div className="reading"><span className="glyph"><Icon name="eye"/></span>
+            <span>Session blinks</span><strong>{live ? blink.total.toLocaleString() : "—"}</strong></div>
+          <div className="reading"><span className="glyph mint"><Icon name="clock"/></span>
+            <span>Last minute</span><strong>{live ? blink.perMinute ?? "—" : "—"}</strong></div>
+          <div className="reading"><span className="glyph violet"><Icon name="pulse"/></span>
+            <span>5-min average<small>{live && stats.reliable && remaining > 0
+              ? Math.floor(remaining / 60) + ":" + String(remaining % 60).padStart(2, "0") + " left"
+              : "Blinks per minute"}</small></span>
+            <strong>{live && stats.average !== null ? stats.average.toFixed(1) : "—"}</strong></div>
+        </section>
       </div>
-      <p className="feed-status" role="status">
-        {status === "live" ? blink.status : paused ? standby : "Camera standby"}
-      </p>
-      <div className="monitor-readings">
-        <div>
-          <small>Session blinks</small>
-          <strong>{status === "live" ? blink.total : "—"}</strong>
-        </div>
-        <div>
-          <small>Last minute</small>
-          <strong>
-            {blink.perMinute ?? "—"}
-            <em> blinks</em>
-          </strong>
-        </div>
-        <div>
-          <small>5-min average</small>
-          <strong>
-            {live && stats.average !== null ? stats.average.toFixed(1) : "–"}
-            {live && stats.average !== null && <em> blinks/min</em>}
-            {live && stats.reliable && remaining > 0 && (
-              <em> {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")} left</em>
-            )}
-          </strong>
-        </div>
-      </div>
-      <div className="monitor-summary">
+      {message && <p className="notice" role="alert">{message}</p>}
+      <div className="monitor-lower" data-live={live}>
         <ViewingDistance reading={blink.distance} live={live} />
-        <div className="reminder-controls">
+        <section className="surface reminder-controls" aria-label="Camera reminders">
+          <h2>Smart reminders</h2>
           <div>
             <label className="reminder-toggle">
               <input type="checkbox" checked={distanceOptions.enabled}
                 onChange={e => saveDistanceOptions({ ...distanceOptions, enabled: e.target.checked })} />
-              Remind me when I sit too close
+              Sitting too close
             </label>
             {live && distanceOptions.enabled && (
-              <p className="reminder-feedback">{near ? blink.distanceStatus : null}</p>
+              <p className="reminder-feedback">{near ? blink.distanceStatus : `Below ${distanceOptions.near} cm for 30s or ${distanceOptions.close} cm for 15s`}</p>
             )}
           </div>
           <SmartBlinkReminder
@@ -318,13 +246,14 @@ export default function CameraPreview({
             sampledAt={blink.sampledAt}
             fps={blink.fps}
           />
-        </div>
-        {!notificationsEnabled && (smartEnabled || distanceOptions.enabled) && (
-          <p className="reminder-feedback">Reminders appear inside BlinkSentry only.</p>
-        )}
+          {!notificationsEnabled && (smartEnabled || distanceOptions.enabled) && (
+            <p className="reminder-feedback">Smart reminders appear inside BlinkSentry only.</p>
+          )}
+        </section>
       </div>
       <details className="device">
-        <summary>Camera &amp; reminder settings</summary>
+        <summary><Icon name="sliders" size={17}/>Camera &amp; reminder settings<Icon name="next" size={15}/></summary>
+        <p className="hint">Closing the window keeps monitoring in the tray. Locking Windows pauses the camera until you unlock it.</p>
         <div className="device-options">
           <label>
             Camera
@@ -445,11 +374,6 @@ export default function CameraPreview({
           </>
         )}
       </details>
-      {(sessionError || error) && (
-        <p role="alert" className="mt-3 text-sm text-red-400">
-          {sessionError || error}
-        </p>
-      )}
     </section>
   );
 }
