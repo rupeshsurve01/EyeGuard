@@ -63,8 +63,9 @@ such as tray controls and desktop notifications.
 
 ### Windows camera and startup behaviour
 
-- **Start with system** is optional in the unpackaged Windows release, including the NSIS installation. It registers the current executable for the signed-in user. Windows Startup Apps can override this choice. Development builds need a running Vite server, so registration is disabled there. A future Store package needs its own manifest startup task.
-- Signing in opens BlinkSentry with the camera off. Starting the camera is a separate action. Closing the window keeps monitoring in the tray when the tray is available.
+- **Launch at sign-in** is optional in the unpackaged Windows release, including the NSIS installation. It registers the current executable with `--background` for the signed-in user. Windows Startup Apps can override this choice. Development builds need a running Vite server, so registration is disabled there. A future Store package needs its own manifest startup task.
+- To enable hands-free monitoring, start the preferred camera once, then turn on **Launch at sign-in** and **Start camera at sign-in** in Settings. Only the approved device is requested. To change it, disable automatic camera startup, start the new camera and enable automatic camera startup again. Disabling camera features or launch at sign-in clears automatic camera consent.
+- Sign-in launches stay in the tray. The tray menu opens the dashboard, stops the current session or quits. An ordinary launch opens the dashboard with the camera off. Existing foreground registrations stay unchanged until the user switches startup off and back on.
 - Locking Windows releases the stream. Unlocking requests the previous device once if it was live. A new session starts with fresh calibration and counters. Saved daily totals remain. A pending camera request, a stopped session or a detector failure cannot trigger automatic restart.
 - If the device disconnects or the detector fails, correct the problem and press **Start camera**. BlinkSentry does not switch to another camera automatically when the selected device is unavailable.
 
@@ -150,7 +151,7 @@ This indicates presence only. BlinkSentry cannot tell where you are looking.
 With no recent input, a two-second gap in face detections pauses active time
 and resets the continuous session at the next check. Stopping the camera
 clears the presence signal. With the camera off, only Windows input counts.
-The camera never starts automatically. Blink and distance statistics still
+At sign-in the camera starts only with explicit permission. Blink and distance statistics still
 require valid measurements. The last face detection time stays in memory.
 
 ## Screenshots
@@ -213,7 +214,9 @@ at once or selecting an option to delete app data when removing EyeGuard.
 The installer carries over **Start with system** only when the existing
 EyeGuard startup command matches the previous installation. Check upgrades
 with startup both enabled and disabled. After signing back in, verify that
-only the opted-in installation launches, with the camera off.
+only the opted-in installation launches. Check tray-only and automatic camera
+startup separately, then verify lock, unlock, tray Stop, manual relaunch and
+uninstall with both legacy and current registration names.
 
 ## Commands
 

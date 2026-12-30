@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { appearance } from "../appearance";
 import { HistoryControls, usePrivacy } from "../components/Privacy";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import type { StartupMode } from "../startup";
 
 interface SettingsProps {
   notificationsEnabled: boolean;
@@ -9,15 +10,15 @@ interface SettingsProps {
 }
 
 function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps) {
-  const { choices, update } = usePrivacy();
-  const [startup, setStartup] = useState<boolean | null>(null);
+  const { choices, update, testedCamera } = usePrivacy();
+  const [startup, setStartup] = useState<StartupMode | null>(null);
   const [saving, setSaving] = useState(false);
   const [startupError, setStartupError] = useState("");
 
   useEffect(() => {
     if (!isTauri()) return;
     let active = true;
-    void invoke<boolean>("start_with_system", { enabled: null }).then(
+    void invoke<StartupMode>("start_with_system", { enabled: null }).then(
       value => { if (active) setStartup(value); },
       error => { if (active) setStartupError(String(error)); },
     );
@@ -29,7 +30,10 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
     setSaving(true);
     setStartupError("");
     try {
-      setStartup(await invoke<boolean>("start_with_system", { enabled: !startup }));
+      // Disabling startup also revokes auto-camera consent. Re-enabling
+      // launch alone must never silently re-enable monitoring.
+      if (choices.startupCamera) update({ ...choices, startupCamera: undefined });
+      setStartup(await invoke<StartupMode>("start_with_system", { enabled: startup === "off" }));
     } catch (error) {
       setStartupError(String(error));
     } finally {
@@ -50,14 +54,31 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           {isTauri() && (
             <div>
               <SettingRow
-                title="Start with system"
-                description="Open BlinkSentry when you sign in to Windows. The camera stays off. Windows Startup Apps can override this setting."
-                enabled={startup === true}
+                title="Launch at sign-in"
+                description={startup === "window"
+                  ? "Opens the dashboard at sign-in. Turn this off and on again to start in the tray instead."
+                  : "Run quietly in the Windows system tray when you sign in."}
+                enabled={startup === "window" || startup === "tray"}
                 disabled={startup === null || saving}
                 onToggle={toggleStartup}
               />
               {startupError && <p className="px-6 pb-4 text-sm" role="status">{startupError}</p>}
             </div>
+          )}
+          {startup === "tray" && (
+            <SettingRow
+              title="Start camera at sign-in"
+              description={!choices.camera
+                ? "Enable Camera features below to use automatic monitoring."
+                : choices.startupCamera
+                  ? "Monitors in the background with your approved camera. Use Stop camera in the tray to stop this session."
+                  : testedCamera
+                    ? "Automatically monitor blinks and viewing distance with the last camera you used. Locking Windows pauses monitoring."
+                    : "Start your preferred camera once on the Dashboard, then return here to enable automatic monitoring."}
+              enabled={!!choices.startupCamera}
+              disabled={saving || !choices.camera || (!testedCamera && !choices.startupCamera)}
+              onToggle={() => update({ ...choices, startupCamera: choices.startupCamera ? undefined : testedCamera })}
+            />
           )}
 
           <SettingRow
@@ -73,7 +94,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
         <div className="border-b border-slate-800">
           <SettingRow
             title="Camera features"
-            description="Count blinks and estimate distance on this PC. You start the camera manually. Turning this off stops it."
+            description="Count blinks and estimate distance on this PC. Turning this off stops the camera and disables automatic monitoring."
             enabled={choices.camera}
             onToggle={() => update({ ...choices, camera: !choices.camera })}
           />

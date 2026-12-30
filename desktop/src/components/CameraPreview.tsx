@@ -10,6 +10,8 @@ import SmartBlinkReminder, { blinkKey, recoveryKey } from "./SmartBlinkReminder"
 import { useBlinkMonitor } from "../hooks/useBlinkMonitor";
 import { readSetting, saveSetting } from "../lib/privacy";
 import { CameraSession, cameraOff } from "../lib/cameraSession";
+import { usePrivacy } from "./Privacy";
+import { backgroundLaunch, takeStartupCamera } from "../startup";
 
 export default function CameraPreview({
   panel,
@@ -29,10 +31,14 @@ export default function CameraPreview({
   const [selectedCamera, setSelectedCamera] = useState("");
   const [ready, setReady] = useState(!isTauri());
   const [sessionError, setSessionError] = useState("");
+  const { setTestedCamera } = usePrivacy();
   const [camera] = useState(() => new CameraSession({
     preview: () => videoRef.current,
     changed: setCamera,
-    connected: setSelectedCamera,
+    connected: id => {
+      setSelectedCamera(id);
+      setTestedCamera(id);
+    },
     open: async cameraId => {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("Camera access is unavailable. Open BlinkSentry on localhost or in the desktop app.");
@@ -134,17 +140,23 @@ export default function CameraPreview({
     }
     async function connect() {
       await Promise.all([
-        listen("tray-stop-camera", () => { if (!disposed) stop(); }).then(subscribe),
+        listen("tray-stop-camera", () => {
+          if (disposed) return;
+          takeStartupCamera();
+          stop();
+        }).then(subscribe),
         listen<boolean>("session-locked", ({ payload }) => {
           if (disposed) return;
           receivedLockEvent = true;
           camera.setLocked(payload);
         }).then(subscribe),
       ]);
-      const locked = await invoke<boolean>("session_locked");
+      const [locked, background] = await Promise.all([invoke<boolean>("session_locked"), backgroundLaunch]);
       if (disposed) return;
       if (!receivedLockEvent) camera.setLocked(locked);
       setReady(true);
+      const id = takeStartupCamera();
+      if (background && id) camera.startAtSignIn(id);
     }
     void connect().catch(() => {
       if (!disposed) setSessionError("Unable to monitor Windows lock events. Restart BlinkSentry to retry.");
@@ -156,8 +168,8 @@ export default function CameraPreview({
   }, [camera, stop]);
 
   useEffect(() => {
-    if (isTauri()) void invoke("camera_status", { status }).catch(console.error);
-  }, [status]);
+    if (isTauri()) void invoke("camera_status", { status: error || sessionError ? "failed" : status }).catch(console.error);
+  }, [status, error, sessionError]);
 
   useEffect(() => () => {
     stop();

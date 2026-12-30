@@ -7,6 +7,7 @@ import "./index.css";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ReminderOverlay } from "./components/ReminderOverlay";
+import { backgroundLaunch } from "./startup";
 
 const overlay = isTauri() && getCurrentWindow().label === "nudge";
 document.documentElement.toggleAttribute("data-overlay", overlay);
@@ -15,8 +16,11 @@ function DesktopReady() {
   React.useEffect(() => {
     // Show the native window only once React has committed the themed UI.
     // A hidden webview can suspend requestAnimationFrame.
-    const timer = window.setTimeout(() => void getCurrentWindow().show(), 0);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    void backgroundLaunch.then(background => {
+      if (!background && !cancelled) return getCurrentWindow().show();
+    });
+    return () => { cancelled = true; };
   }, []);
   return null;
 }

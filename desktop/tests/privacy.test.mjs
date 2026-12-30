@@ -46,6 +46,21 @@ test("camera and daily history choices persist independently", () => {
   }
 });
 
+test("background camera consent requires a specific camera and is cleared on opt-out", () => {
+  const data = storage();
+  const active = { camera: true, retention: 0 };
+  for (const startupCamera of [undefined, false, true, 1, "", " "]) {
+    data.set(privacyKey, JSON.stringify({ ...active, startupCamera }));
+    assert.deepEqual(loadChoices(), active);
+  }
+  const optIn = { ...active, startupCamera: "laptop" };
+  assert.equal(saveChoices(optIn), true);
+  assert.deepEqual(loadChoices(), optIn);
+  assert.equal(saveChoices({ ...optIn, camera: false }), true);
+  assert.deepEqual(loadChoices(), { camera: false, retention: 0 });
+  assert.equal(data.get(privacyKey).includes("laptop"), false);
+});
+
 test("pausing history stops new recording and keeps existing summaries", () => {
   const data = storage();
   data.set(key(-365), sample);

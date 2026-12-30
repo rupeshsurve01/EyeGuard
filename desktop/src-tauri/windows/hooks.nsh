@@ -19,9 +19,13 @@
     ReadRegStr $R0 HKCU "${BLINK_RUN_KEY}" "BlinkSentry"
     ${If} $R0 == '"$INSTDIR\${MAINBINARYNAME}.exe"'
       DeleteRegValue HKCU "${BLINK_RUN_KEY}" "BlinkSentry"
+    ${ElseIf} $R0 == '"$INSTDIR\${MAINBINARYNAME}.exe" --background'
+      DeleteRegValue HKCU "${BLINK_RUN_KEY}" "BlinkSentry"
     ${EndIf}
     ReadRegStr $R0 HKCU "${BLINK_RUN_KEY}" "EyeGuard"
     ${If} $R0 == '"$INSTDIR\${MAINBINARYNAME}.exe"'
+      DeleteRegValue HKCU "${BLINK_RUN_KEY}" "EyeGuard"
+    ${ElseIf} $R0 == '"$INSTDIR\${MAINBINARYNAME}.exe" --background'
       DeleteRegValue HKCU "${BLINK_RUN_KEY}" "EyeGuard"
     ${EndIf}
   ${EndIf}

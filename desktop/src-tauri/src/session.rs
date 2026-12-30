@@ -18,6 +18,44 @@ use windows_sys::Win32::{
 #[cfg(windows)]
 static SESSION: std::sync::Mutex<Option<(AppHandle, bool)>> = std::sync::Mutex::new(None);
 
+// Sign-in programs can launch after Windows has already locked the desktop.
+// The event subscription only covers changes after registration.
+#[cfg(windows)]
+fn initial_lock_state() -> Option<bool> {
+    use windows_sys::Win32::System::RemoteDesktop::{
+        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK,
+        WTS_SESSIONSTATE_UNLOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW,
+        WTSSessionInfoEx,
+    };
+    let mut data = std::ptr::null_mut();
+    let mut bytes = 0;
+    unsafe {
+        if WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut data,
+            &mut bytes,
+        ) == 0
+            || data.is_null()
+        {
+            return None;
+        }
+        let flags = if bytes as usize >= std::mem::size_of::<WTSINFOEXW>() {
+            let info = &*data.cast::<WTSINFOEXW>();
+            (info.Level == 1).then(|| info.Data.WTSInfoExLevel1.SessionFlags as u32)
+        } else {
+            None
+        };
+        WTSFreeMemory(data.cast());
+        match flags {
+            Some(WTS_SESSIONSTATE_LOCK) => Some(true),
+            Some(WTS_SESSIONSTATE_UNLOCK) => Some(false),
+            _ => None,
+        }
+    }
+}
+
 #[tauri::command]
 pub fn session_locked() -> Result<bool, String> {
     #[cfg(windows)]
@@ -26,7 +64,9 @@ pub fn session_locked() -> Result<bool, String> {
         .unwrap()
         .as_ref()
         .map(|(_, locked)| *locked)
-        .ok_or_else(|| "Windows lock detection is unavailable. Restart BlinkSentry to retry.".into());
+        .ok_or_else(|| {
+            "Windows lock detection is unavailable. Restart BlinkSentry to retry.".into()
+        });
     #[cfg(not(windows))]
     Ok(false)
 }
@@ -49,7 +89,8 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             return Err(error.into());
         }
     }
-    *SESSION.lock().unwrap() = Some((app.handle().clone(), false));
+    let locked = initial_lock_state().unwrap_or(true);
+    *SESSION.lock().unwrap() = Some((app.handle().clone(), locked));
     Ok(())
 }
 

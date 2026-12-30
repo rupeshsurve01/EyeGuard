@@ -20,6 +20,7 @@ pub fn camera_status(app: AppHandle, status: String) -> Result<(), String> {
         "live" => "BlinkSentry | Camera on",
         "starting" => "BlinkSentry | Camera starting",
         "paused" => "BlinkSentry | Camera paused until unlock",
+        "failed" => "BlinkSentry | Camera off. Open BlinkSentry to retry.",
         _ => "BlinkSentry | Camera off",
     };
     if let Some(icon) = app.tray_by_id(TRAY_ID) {
