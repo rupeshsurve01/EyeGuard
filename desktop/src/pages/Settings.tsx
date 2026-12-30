@@ -37,34 +37,13 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <p className="text-sm font-medium text-blue-400">
-          Settings
-        </p>
-
-        <h1 className="mt-1 text-3xl font-bold text-white">
-          BlinkSentry settings
-        </h1>
-
-        <p className="mt-2 text-slate-400">
-          Customize how BlinkSentry works on your computer.
-        </p>
-      </div>
-
-      {/* General */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900">
-        <div className="border-b border-slate-800 p-6">
-          <h2 className="text-lg font-semibold text-white">
-            General
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-400">
-            Basic application preferences.
-          </p>
-        </div>
-
+    <div>
+      <header className="page-head">
+        <div><h1>Settings</h1><p>Manage notifications, camera access and saved data.</p></div>
+      </header>
+      <div className="options-list">
+      <section className="surface settings-group">
+        <h2>General</h2>
         <div className="divide-y divide-slate-800">
           {isTauri() && (
             <div>
@@ -81,33 +60,25 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
 
           <SettingRow
             title="Desktop notifications"
-            description="Show silent reminders over other apps. They fade away after five seconds and let clicks pass through."
+            description="Show quiet reminders over other apps for five seconds. You can click through them."
             enabled={notificationsEnabled}
             onToggle={onToggleNotifications}
           />
         </div>
-      </div>
-
-      {/* Privacy */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900">
-        <div className="border-b border-slate-800 p-6">
-          <h2 className="text-lg font-semibold text-white">
-            Privacy
-          </h2>
-        </div>
+      </section>
+      <section className="surface settings-group">
+        <h2>Privacy</h2>
         <div className="border-b border-slate-800">
           <SettingRow
             title="Camera features"
-            description="Allow on-device blink and distance monitoring. Turning this off stops the camera. Enabling it leaves the camera off until you start it."
+            description="Count blinks and estimate distance on this PC. You start the camera manually. Turning this off stops it."
             enabled={choices.camera}
             onToggle={() => update({ ...choices, camera: !choices.camera })}
           />
         </div>
         <HistoryControls />
-      </div>
-
-      {/* About */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+      </section>
+      <section className="surface">
         <h2 className="sr-only">About BlinkSentry</h2>
         <img className="brand-wordmark" src="/blinksentry-logo.png" alt="" width="216" height="72" />
 
@@ -120,6 +91,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
             Blink monitoring, viewing distance estimates and break reminders, all on this PC.
           </p>
         </div>
+      </section>
       </div>
     </div>
   );
@@ -141,9 +113,9 @@ function SettingRow({
   onToggle,
 }: SettingRowProps) {
   return (
-    <div className="flex items-center justify-between gap-6 p-6">
+    <div className="setting-row flex items-center justify-between gap-6">
       <div>
-        <h3 className="font-medium text-white">
+        <h3 className="font-semibold">
           {title}
         </h3>
 
@@ -155,18 +127,10 @@ function SettingRow({
       <button
         disabled={disabled}
         onClick={onToggle}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${
-          enabled ? "bg-blue-600" : "bg-slate-700"
-        }`}
+        className="switch"
         role="switch" aria-checked={enabled}
         aria-label={`Toggle ${title}`}
-      >
-        <span
-          className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
-            enabled ? "left-6" : "left-1"
-          }`}
-        />
-      </button>
+      />
     </div>
   );
 }

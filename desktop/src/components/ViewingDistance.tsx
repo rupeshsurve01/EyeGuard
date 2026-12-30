@@ -12,16 +12,16 @@ export default function ViewingDistance({ reading, live }: {
 }) {
   const indicator = distanceIndicator(live ? reading.cm : null);
   return (
-    <section className="distance-card" aria-labelledby="distance-title">
+    <section className="distance-card surface" aria-labelledby="distance-title">
       <div className="distance-heading">
-        <h3 id="distance-title">Estimated camera distance</h3>
+        <h2 id="distance-title">Viewing distance</h2>
         {indicator ? (
           <div className="distance-value" data-tone={indicator.tone}>
             <strong>~{indicator.cm} cm</strong>
             <span>{indicator.label}</span>
           </div>
         ) : (
-          <span className="distance-hint">{live ? reading.message : "Camera off"}</span>
+          <div className="distance-value"><strong>— cm</strong><span>{live ? reading.message : "Estimated from camera"}</span></div>
         )}
       </div>
       <div className="distance-scale" aria-hidden="true">

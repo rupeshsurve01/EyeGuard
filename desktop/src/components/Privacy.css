@@ -1,7 +1,7 @@
 .privacy-welcome {
   min-height: 100vh;
-  background: #edf3ed;
-  color: #143c3e;
+  background: linear-gradient(#e1ecff28,#1837664d), url("/alpine-lake.jpg") center/cover fixed;
+  color: var(--ink);
   font: 15px/1.48 "Segoe UI Variable", "Segoe UI", sans-serif;
   display: grid;
   place-items: center;
@@ -11,17 +11,20 @@
   width: min(100%, 590px);
   border-radius: 24px;
   padding: clamp(20px, 4vw, 38px);
-  background: #fdfefb;
-  border: 1px solid #d5dfda;
-  box-shadow: 0 12px 35px #10363309;
+  background: #ffffffed;
+  backdrop-filter: blur(24px);
+  border: 1px solid #e1e6f0;
+  box-shadow: 0 18px 80px #0a295a30;
 }
 .privacy-welcome h1 {
-  font: 500 clamp(26px, 4.5vw, 36px)/1.1 Georgia, serif;
+  font-size: clamp(26px, 4vw, 34px);
+  line-height: 1.15;
+  font-weight: 670;
   letter-spacing: -0.7px;
   margin-bottom: 14px;
 }
 .privacy-welcome p, .privacy-controls p, .save-choice small {
-  color: #435f59;
+  color: #45566c;
   margin-top: 8px;
 }
 .save-choice {
@@ -31,49 +34,49 @@
   margin: 16px 0;
   border-radius: 13px;
   padding: 14px 16px;
-  background: #eef5ef;
+  background: #e9f1ff;
   font-weight: 600;
   cursor: pointer;
 }
-.save-choice input { accent-color: #176263; width: 16px; height: 16px; flex: none; align-self: flex-start; margin-top: 3px; }
+.save-choice input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; align-self: flex-start; margin-top: 3px; }
 .save-choice small { display: block; margin-top: 3px; font-weight: 400; font-size: 13px; }
 .privacy-policy { margin-top: 16px; font-size: 14px; }
-.privacy-policy summary, .delete-link { color: #166761; font-weight: 600; cursor: pointer; }
+.privacy-policy summary, .delete-link { color: var(--accent); font-weight: 600; cursor: pointer; }
 .privacy-policy article { overflow-wrap: anywhere; padding: 2px 0 12px; }
 .privacy-policy h3 { font-weight: 650; margin: 14px 0 4px; }
 .privacy-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .privacy-actions button {
   flex: 1 1 auto;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 24px;
   font-size: 14px;
   font-weight: 600;
-  color: #143c3e;
+  color: var(--ink);
   background: white;
-  border: 1px solid #b3c5bc;
+  border: 1px solid #ccd6e6;
   cursor: pointer;
 }
-.privacy-actions .primary { background: #145552; color: white; border-color: #145552; }
+.privacy-actions .primary { background: var(--accent); color: white; border-color: var(--accent); }
 .privacy-actions button:hover { filter: brightness(0.94); }
-.privacy-controls { font-size: 14px; color: #143c3e; }
+.privacy-controls { font-size: 14px; color: var(--ink); }
 .privacy-controls label { display: block; font-size: 16px; font-weight: 600; }
 .privacy-controls select {
   margin-top: 10px;
-  border: 1px solid #b3c5bc;
+  border: 1px solid #ccd6e6;
   background: white;
   padding: 9px 12px;
   border-radius: 9px;
   max-width: 100%;
 }
 .privacy-controls .delete-link { margin-top: 12px; color: #a73337; text-decoration: underline; text-underline-offset: 3px; }
-.privacy-controls .privacy-policy { border-top: 1px solid #d5dfda; padding-top: 16px; }
+.privacy-controls .privacy-policy { border-top: 1px solid #e1e6f0; padding-top: 16px; }
 .privacy-controls dialog {
   margin: auto;
   border: none;
   width: min(90vw, 420px);
   padding: 24px;
-  color: #143c3e;
-  background: #fdfefb;
+  color: var(--ink);
+  background: #fff;
   border-radius: 18px;
 }
 .privacy-controls dialog::backdrop { background: #0a212399; }

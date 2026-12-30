@@ -13,7 +13,7 @@ function closeTime(distance?: DistanceTotals) {
 function DistanceSummary({ distance }: { distance?: DistanceTotals }) {
   const percent = closePercent(distance);
   return (
-    <section aria-labelledby="distance-summary" className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <section aria-labelledby="distance-summary" className="surface">
       <h2 id="distance-summary" className="text-lg font-semibold">Camera distance today</h2>
       {percent === null || !distance ? (
         <p className="mt-2 text-sm text-slate-400">
@@ -41,7 +41,7 @@ function DistanceSummary({ distance }: { distance?: DistanceTotals }) {
 
 const label = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-const button = "rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
+const button = "rounded-lg border border-slate-800 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 
 function average(day: Day) {
   return rate(day)?.toFixed(1) ?? "—";
@@ -68,31 +68,32 @@ export default function Statistics() {
   }), { ms: 0, blinks: 0 });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <p className="text-sm font-medium text-teal-300">Today · {label.format(now)}</p>
-        <h1 className="mt-1 text-3xl font-bold">Blink and distance history</h1>
-        <p className="mt-2 text-sm text-slate-400">{choices.retention === 0
+    <div>
+      <header className="page-head">
+        <div><h1>Statistics</h1>
+        <p>{choices.retention === 0
           ? "Saving is off. You can enable daily history in Settings."
           : "Daily totals include periods of reliable tracking while saving is on."}</p>
-      </div>
+        </div>
+      </header>
+      <div className="options-list">
       {historyStore.storageError && <p role="alert" className="text-amber-300">
         BlinkSentry could not read or save some history. Totals may be incomplete.
       </p>}
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="stats-grid" aria-label="Today's activity">
         {[
-          ["Detected blinks", today.ms || today.blinks ? today.blinks.toLocaleString() : "—"],
-          ["Blink tracking time", duration(today.ms)],
+          ["Blinks today", today.ms || today.blinks ? today.blinks.toLocaleString() : "—"],
+          ["Time tracked", duration(today.ms)],
           ["Average blinks/min", average(today)],
         ].map(([name, value]) => (
-          <div key={name} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <div key={name} className="surface">
             <p className="text-sm text-slate-400">{name}</p>
-            <p className="mt-2 text-3xl font-semibold tabular-nums">{value}</p>
+            <strong className="mt-2 block tabular-nums">{value}</strong>
           </div>
         ))}
       </div>
       <DistanceSummary distance={today.distance} />
-      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <section className="surface">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Daily activity</h2>
@@ -151,6 +152,7 @@ export default function Statistics() {
         </p>
       </section>
       <p className="text-sm text-slate-400">Saved history stays on this PC. You can change retention or delete daily summaries in Settings.</p>
+      </div>
     </div>
   );
 }

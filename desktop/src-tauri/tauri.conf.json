@@ -13,8 +13,9 @@
     "windows": [
       {
         "title": "BlinkSentry",
-        "width": 800,
-        "height": 600
+        "width": 1100,
+        "height": 680,
+        "center": true
       },
       {
         "label": "nudge",
