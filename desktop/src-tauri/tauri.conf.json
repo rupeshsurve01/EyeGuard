@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "BlinkSentry",
+        "visible": false,
         "width": 1100,
         "height": 680,
         "center": true
