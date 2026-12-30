@@ -185,7 +185,7 @@ function App() {
   const canStep = !run && !loading && !!sample?.fps;
   const ready = confirmed && start === undefined && !busy;
   return <>
-    <header><b>EyeGuard</b><span>Local evaluation</span></header>
+    <header><b>BlinkSentry</b><span>Local evaluation</span></header>
     <h1>Blink evaluation</h1>
     <p>Compare your own blink labels with the desktop detector. Video stays in this browser.</p>
     <section className="panel">

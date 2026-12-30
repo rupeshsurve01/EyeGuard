@@ -11,7 +11,7 @@
   padding: 12px 17px;
   border: 1px solid #91dcd74d;
   border-radius: 22px;
-  background: linear-gradient(115deg, #183846fa, #172438fa 65%);
+  background: linear-gradient(115deg, #163756fa, #0d2039fa 65%);
   color: #f6fcff;
   font: 14px/1.32 "Segoe UI", sans-serif;
   animation: gentle-fade 5s ease-in-out both;
@@ -21,13 +21,8 @@
 .gentle-card strong { display: block; font-size: 16px; font-weight: 600; }
 .gentle-card p { margin: 2px 0 0; color: #d3e2ec; font-size: 13px; }
 .gentle-symbol {
-  display: grid;
-  place-items: center;
   flex: 0 0 46px;
   height: 46px;
-  border-radius: 50%;
-  background: #73e6cf17;
-  color: #9cebdd;
   animation: breathe-once 5s ease-in-out;
 }
 @keyframes gentle-fade {
@@ -35,7 +30,7 @@
   14%, 78% { opacity: 1; }
 }
 @keyframes breathe-once {
-  50% { transform: scale(1.06); box-shadow: 0 0 0 5px #73e6cf0c; }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 5px #73e6cf40); }
 }
 @media (prefers-reduced-motion: reduce) {
   .gentle-symbol { animation: none; }
@@ -54,7 +49,7 @@
   padding: 12px 15px 14px;
   border-radius: 17px;
   border: 1px solid #ffffff24;
-  background: linear-gradient(115deg, #163a3bfa, #12262dfc);
+  background: linear-gradient(115deg, #163756fa, #0d2039fc);
   color: #f5fcfa;
   font: 13px/1.35 "Segoe UI", sans-serif;
   box-shadow: 0 10px 26px #0b1c2838;
@@ -78,7 +73,6 @@
   font-weight: 600;
   color: #dae9e6;
 }
-.blink-heading svg { color: var(--accent); }
 .blink-heading span {
   margin-left: auto;
   border-radius: 20px;

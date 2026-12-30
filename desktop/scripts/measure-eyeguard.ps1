@@ -1,13 +1,13 @@
-# Run with EyeGuard already open. No camera controls or settings are changed.
+# Run with BlinkSentry already open. No camera controls or settings are changed.
 param([ValidateRange(3, 300)][int]$Seconds = 30)
 
 $ErrorActionPreference = 'Stop'
-$apps = @(Get-Process -Name eyeguard -ErrorAction SilentlyContinue)
-if ($apps.Count -ne 1) { throw 'Open exactly one EyeGuard instance before measuring.' }
+$apps = @(Get-Process -Name blinksentry -ErrorAction SilentlyContinue)
+if ($apps.Count -ne 1) { throw 'Open exactly one BlinkSentry instance before measuring.' }
 $app = $apps[0]
 
-function Get-EyeGuardProcesses {
-    if ($app.HasExited) { throw 'EyeGuard exited during measurement.' }
+function Get-BlinkSentryProcesses {
+    if ($app.HasExited) { throw 'BlinkSentry exited during measurement.' }
     $ids = @($app.Id)
     if ($PSVersionTable.PSVersion.Major -ge 7) {
         $workers = Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue |
@@ -22,7 +22,7 @@ function Get-EyeGuardProcesses {
             if ($worker.ParentId -in $ids -and $worker.Id -notin $ids) { $ids += $worker.Id }
         }
     } while ($size -lt $ids.Count)
-    if ($ids.Count -eq 1) { throw 'WebView2 processes unavailable. Wait for EyeGuard to load and retry.' }
+    if ($ids.Count -eq 1) { throw 'WebView2 processes unavailable. Wait for BlinkSentry to load and retry.' }
     Get-Process -Id $ids -ErrorAction SilentlyContinue
 }
 
@@ -33,7 +33,7 @@ $memory = @()
 do {
     $current = @{}
     $privateBytes = 0
-    foreach ($worker in Get-EyeGuardProcesses) {
+    foreach ($worker in Get-BlinkSentryProcesses) {
         $key = $worker.Id
         $current[$key] = $worker.CPU
         if ($previous.ContainsKey($key)) {

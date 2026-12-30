@@ -77,7 +77,7 @@ export default function Statistics() {
           : "Daily totals include periods of reliable tracking while saving is on."}</p>
       </div>
       {historyStore.storageError && <p role="alert" className="text-amber-300">
-        EyeGuard could not read or save some history. Totals may be incomplete.
+        BlinkSentry could not read or save some history. Totals may be incomplete.
       </p>}
       <div className="grid gap-3 lg:grid-cols-3">
         {[

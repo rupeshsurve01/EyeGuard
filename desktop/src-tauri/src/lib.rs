@@ -13,14 +13,14 @@ pub fn run() {
                 eprintln!("Windows session notifications unavailable: {error}");
             }
             if let Err(error) = tray::install(app) {
-                eprintln!("Tray unavailable, closing will quit EyeGuard: {error}");
+                eprintln!("Tray unavailable, closing will quit BlinkSentry: {error}");
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    if window.app_handle().tray_by_id("eyeguard").is_some() && window.hide().is_ok() {
+                    if window.app_handle().tray_by_id(tray::TRAY_ID).is_some() && window.hide().is_ok() {
                         api.prevent_close();
                     }
                 }

@@ -45,11 +45,11 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
         </p>
 
         <h1 className="mt-1 text-3xl font-bold text-white">
-          EyeGuard settings
+          BlinkSentry settings
         </h1>
 
         <p className="mt-2 text-slate-400">
-          Customize how EyeGuard works on your computer.
+          Customize how BlinkSentry works on your computer.
         </p>
       </div>
 
@@ -70,7 +70,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
             <div>
               <SettingRow
                 title="Start with system"
-                description="Open EyeGuard when you sign in to Windows. The camera stays off. Windows Startup Apps can override this setting."
+                description="Open BlinkSentry when you sign in to Windows. The camera stays off. Windows Startup Apps can override this setting."
                 enabled={startup === true}
                 disabled={startup === null || saving}
                 onToggle={toggleStartup}
@@ -108,9 +108,8 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
 
       {/* About */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-        <h2 className="text-lg font-semibold text-white">
-          About EyeGuard
-        </h2>
+        <h2 className="sr-only">About BlinkSentry</h2>
+        <img className="brand-wordmark" src="/blinksentry-logo.png" alt="" width="216" height="72" />
 
         <div className="mt-4 space-y-2 text-sm text-slate-400">
           <p>
@@ -118,8 +117,7 @@ function Settings({ notificationsEnabled, onToggleNotifications }: SettingsProps
           </p>
 
           <p>
-            A privacy-focused desktop wellness application for
-            healthier screen usage.
+            Blink monitoring, viewing distance estimates and break reminders, all on this PC.
           </p>
         </div>
       </div>

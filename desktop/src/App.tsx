@@ -56,7 +56,7 @@ function App() {
   return (
     <div className="studio">
       <aside className="rail">
-        <div className="brand"><i className="brand-eye" aria-hidden="true" />EyeGuard</div>
+        <div className="brand"><img className="brand-eye" src="/blinksentry.png" alt="" />BlinkSentry</div>
         <nav aria-label="Main navigation">{pages.map((page, i) => (
           <button key={page} aria-current={activePage === page ? "page" : undefined}
             onClick={() => setActivePage(page)}>

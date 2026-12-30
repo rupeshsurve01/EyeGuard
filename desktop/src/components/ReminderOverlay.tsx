@@ -55,12 +55,8 @@ export function ReminderOverlay({ desktop }: { desktop: boolean }) {
     return (
       <aside className={"blink-card" + (desktop ? " floating" : "")} data-kind={next.blink.kind} role="status">
         <div className="blink-heading">
-          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="1.7">
-            <path d="M2 12Q12-2 22 12Q12 26 2 12Z" />
-            <circle cx="12" cy="12" r="3.5" />
-          </svg>
-          EyeGuard
+          <img src="/blinksentry.png" alt="" width="20" height="20" />
+          BlinkSentry
           <span>{next.blink.label}</span>
         </div>
         <strong>{next.title}</strong>
@@ -70,14 +66,9 @@ export function ReminderOverlay({ desktop }: { desktop: boolean }) {
   }
   return (
     <aside className={"gentle-card" + (desktop ? " floating" : "")} role="status">
-      <span className="gentle-symbol" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M3 16Q16 0 29 16Q16 32 3 16Z" />
-          <circle cx="16" cy="16" r="4.6" />
-        </svg>
-      </span>
+      <img className="gentle-symbol" src="/blinksentry.png" alt="" width="46" height="46" />
       <div>
-        <small>EyeGuard</small>
+        <small>BlinkSentry</small>
         <strong>{next.title}</strong>
         <p>{next.description}</p>
       </div>
