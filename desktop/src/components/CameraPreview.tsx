@@ -26,7 +26,7 @@ export default function CameraPreview({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [{ status, request, error }, setCamera] = useState(cameraOff);
+  const [{ status, request, error, resumeAt }, setCamera] = useState(cameraOff);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [selectedCamera, setSelectedCamera] = useState("");
   const [ready, setReady] = useState(!isTauri());
@@ -101,6 +101,7 @@ export default function CameraPreview({
     canvasRef,
     status === "live" ? request : null,
     camera.fail,
+    camera.interrupt,
     threshold / 100,
     isActive,
     cameraFov ?? DEFAULT_HORIZONTAL_FOV,
@@ -145,6 +146,12 @@ export default function CameraPreview({
           takeStartupCamera();
           stop();
         }).then(subscribe),
+        listen<number>("tray-pause-camera", ({ payload }) => {
+          if (!disposed) camera.pause(payload);
+        }).then(subscribe),
+        listen("tray-resume-camera", () => {
+          if (!disposed) camera.resume();
+        }).then(subscribe),
         listen<boolean>("session-locked", ({ payload }) => {
           if (disposed) return;
           receivedLockEvent = true;
@@ -168,8 +175,9 @@ export default function CameraPreview({
   }, [camera, stop]);
 
   useEffect(() => {
-    if (isTauri()) void invoke("camera_status", { status: error || sessionError ? "failed" : status }).catch(console.error);
-  }, [status, error, sessionError]);
+    const trayStatus = resumeAt ? "timed" : status === "off" && (error || sessionError) ? "failed" : status;
+    if (isTauri()) void invoke("camera_status", { status: trayStatus }).catch(console.error);
+  }, [status, error, sessionError, resumeAt]);
 
   useEffect(() => () => {
     stop();
@@ -178,7 +186,10 @@ export default function CameraPreview({
 
   const live = status === "live";
   const paused = status === "paused";
-  const standby = paused ? "Paused until unlock" : "Camera off";
+  const interrupted = status === "interrupted";
+  const resumeTime = resumeAt && new Date(resumeAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const standby = resumeTime ? `Paused until ${resumeTime}`
+    : interrupted ? "Camera interrupted" : paused ? "Paused until unlock" : "Camera off";
   const stats = blink.windowStats;
   const remaining = 300 - stats.seconds;
   const near = live && (blink.distance.estimateCm ?? Infinity) < distanceOptions.near;
@@ -192,6 +203,11 @@ export default function CameraPreview({
       <Icon name={status === "off" ? "camera" : "stop"} size={17}/>{action}
     </button>
   );
+  const previewControl = resumeTime || interrupted ? (
+    <button type="button" className="camera-button" disabled={!ready} onClick={camera.resume}>
+      <Icon name="camera" size={17}/>{interrupted ? "Retry camera" : "Resume now"}
+    </button>
+  ) : control;
   const message = sessionError || error;
   return (
     <section className="monitor" aria-label="Eye monitoring">
@@ -209,10 +225,12 @@ export default function CameraPreview({
           <div className="camera-bottom">
             <div className="camera-description" role="status">
               {live ? blink.status : starting ? "Waiting for camera permission…" :
+                interrupted ? "Monitoring paused. Camera released." :
+                resumeTime ? "Camera off. Choose Stop camera to cancel the timer." :
                 paused ? "Monitoring resumes when Windows unlocks." :
                 <><Icon name="shield" size={16}/>Processed on this device</>}
             </div>
-            {control}
+            {previewControl}
           </div>
         </div>
         <section className="surface readings" aria-labelledby="readings-heading">
@@ -265,7 +283,7 @@ export default function CameraPreview({
       </div>
       <details className="device">
         <summary><Icon name="sliders" size={17}/>Camera &amp; reminder settings<Icon name="next" size={15}/></summary>
-        <p className="hint">Closing the window keeps monitoring in the tray. Locking Windows pauses the camera until you unlock it.</p>
+        <p className="hint">Closing the window keeps monitoring in the tray. Right-click the tray icon to pause for a meeting. Locking Windows also pauses the camera.</p>
         <div className="device-options">
           <label>
             Camera

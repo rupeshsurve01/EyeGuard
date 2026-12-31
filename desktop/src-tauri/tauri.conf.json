@@ -20,6 +20,7 @@
       },
       {
         "label": "nudge",
+        "create": false,
         "title": "BlinkSentry reminder",
         "width": 340,
         "height": 108,

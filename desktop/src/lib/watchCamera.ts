@@ -4,6 +4,42 @@ type Processor = new (options: { track: MediaStreamTrack; maxBufferSize: number 
   readable: ReadableStream<VideoFrame>;
 };
 
+// Clearing pixels alone keeps the full-size drawing buffer attached to the DOM.
+export function releaseCanvas(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  if (canvas.width) canvas.width = 0;
+  if (canvas.height) canvas.height = 0;
+}
+
+export function previewContext(canvas: HTMLCanvasElement | null, width: number, height: number) {
+  if (!canvas || document.hidden || !canvas.getClientRects().length) {
+    releaseCanvas(canvas);
+    return null;
+  }
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx?.clearRect(0, 0, width, height);
+  return ctx;
+}
+
+// A hidden preview can stop repainting on older WebViews. Only count a
+// sustained stall while the preview is visible or the track reports trouble.
+export class VideoStall {
+  private since?: number;
+
+  reset() { this.since = undefined; }
+
+  check(now: number, hidden: boolean, track?: Pick<MediaStreamTrack, "muted" | "readyState">) {
+    if (hidden && !track?.muted && track?.readyState !== "ended") {
+      this.reset();
+      return false;
+    }
+    this.since ??= now;
+    return now - this.since >= 10_000;
+  }
+}
+
 // A detected face always gets the full stream, even when the keyboard is idle.
 export class FaceSearch {
   private missingSince: number | null = null;
@@ -79,6 +115,7 @@ export function watchCamera(
     } catch (error) {
       if (!stopped) console.warn("Using preview frames for blink monitoring", error);
     } finally {
+      releaseCanvas(image);
       reader?.releaseLock();
       reader = undefined;
     }

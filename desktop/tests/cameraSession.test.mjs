@@ -26,6 +26,123 @@ function fixture(open = () => fakeCamera()) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+function useClock(t) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  return ms => t.mock.timers.tick(ms);
+}
+
+for (const minutes of [15, 30, 60]) {
+  test(`pause for ${minutes} minutes releases the webcam, then opens the same device once`, async t => {
+    const tick = useClock(t);
+    const f = fixture();
+    await f.camera.start("");
+    const first = f.video.srcObject;
+    const oldRequest = f.state.request;
+    const oldMute = first.track.onmute;
+    f.camera.pause(minutes);
+    assert.equal(first.track.readyState, "ended");
+    assert.equal(first.track.onmute, null);
+    assert.equal(f.video.srcObject, null);
+    assert.equal(f.state.resumeAt, Date.now() + minutes * 60_000);
+    f.camera.fail(oldRequest, "stale detector");
+    tick(minutes * 60_000 - 1);
+    assert.equal(f.state.status, "paused");
+    assert.equal(f.calls.length, 1);
+    tick(1);
+    await settle();
+    oldMute();
+    assert.equal(f.state.status, "live");
+    assert.equal(f.state.resumeAt, undefined);
+    assert.deepEqual(f.calls, ["", "laptop"]);
+  });
+}
+
+test("stop, lock and unlock cannot revive a cancelled timed pause", async t => {
+  const tick = useClock(t);
+  const f = fixture();
+  await f.camera.start("laptop");
+  f.camera.pause(15);
+  f.camera.setLocked(true);
+  tick(500);
+  f.camera.setLocked(false);
+  assert.equal(f.state.status, "paused");
+  f.camera.stop();
+  tick(15 * 60_000);
+  f.camera.setLocked(false);
+  assert.equal(f.state.status, "off");
+  assert.equal(f.calls.length, 1);
+});
+
+test("a timer expiring while locked waits for unlock and ignores repeated events", async t => {
+  const tick = useClock(t);
+  const f = fixture(fakeCamera);
+  await f.camera.start("usb");
+  f.camera.pause(30);
+  f.camera.setLocked(true);
+  tick(30 * 60_000);
+  f.camera.resume();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.state.resumeAt, undefined);
+  f.camera.setLocked(false);
+  f.camera.setLocked(false);
+  await settle();
+  assert.deepEqual(f.calls, ["usb", "usb"]);
+});
+
+test("resume now cancels the timer and rejects attempts to start an idle camera", async t => {
+  const tick = useClock(t);
+  const f = fixture();
+  f.camera.pause(15);
+  f.camera.resume();
+  assert.equal(f.calls.length, 0);
+  await f.camera.start("");
+  f.camera.pause(1);
+  assert.equal(f.state.status, "live");
+  f.camera.pause(60);
+  f.camera.resume();
+  f.camera.resume();
+  await settle();
+  tick(60 * 60_000);
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.state.status, "live");
+});
+
+test("busy on timed resume leaves the camera off without repeated requests", async t => {
+  const tick = useClock(t);
+  const f = fixture(() => {
+    if (f.calls.length > 1) throw new DOMException("Busy", "NotReadableError");
+    return fakeCamera("usb");
+  });
+  await f.camera.start("");
+  f.camera.pause(15);
+  tick(15 * 60_000);
+  await settle();
+  assert.equal(f.state.status, "off");
+  assert.match(f.state.error, /other apps/);
+  tick(60 * 60_000);
+  f.camera.setLocked(false);
+  assert.deepEqual(f.calls, ["", "usb"]);
+});
+
+for (const event of ["onmute", "onended"]) {
+  test(`${event} releases a live camera until the user retries`, async () => {
+    const f = fixture(fakeCamera);
+    await f.camera.start("usb");
+    const disconnected = f.video.srcObject.track;
+    disconnected[event]();
+    assert.equal(f.state.status, "interrupted");
+    assert.equal(disconnected.readyState, "ended");
+    assert.equal(f.video.srcObject, null);
+    f.camera.setLocked(true);
+    f.camera.setLocked(false);
+    assert.equal(f.calls.length, 1);
+    f.camera.resume();
+    await settle();
+    assert.equal(f.state.status, "live");
+    assert.deepEqual(f.calls, ["usb", "usb"]);
+  });
+}
+
 test("sign-in uses only an explicitly approved camera and never starts twice", async () => {
   const f = fixture(fakeCamera);
   f.camera.startAtSignIn("");

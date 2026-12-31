@@ -1,12 +1,14 @@
 # BlinkSentry for Windows privacy policy
 
-Last updated 30 December 2026. This policy covers the Windows desktop app.
+Last updated 1 January 2027. This policy covers the Windows desktop app.
 
 ## Camera and eye monitoring
 
-You decide whether to enable camera features. BlinkSentry requests video when you start monitoring, when a session resumes after unlocking Windows, or at sign-in if you enable automatic monitoring. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. BlinkSentry does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
+You decide whether to enable camera features. BlinkSentry requests video when you start or resume monitoring, when a timed pause ends, when a session resumes after unlocking Windows, or at sign-in if you enable automatic monitoring. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. BlinkSentry does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
 
 ## When monitoring runs
+
+Pausing from the tray releases the camera for 15, 30 or 60 minutes. The timer stays in memory while the app is running. When the pause ends, BlinkSentry tries the same camera once, waiting for unlock if needed. Choose Resume monitoring to return early or Stop camera to cancel the timer. If another app blocks the camera, you can retry manually. BlinkSentry does not check which meeting apps you use.
 
 Switching pages or closing the window to the system tray can leave monitoring active. Locking Windows releases the camera. Unlocking starts a fresh session if monitoring was running. To stop, use Stop camera in BlinkSentry or the tray menu. You can also turn off camera features in Settings or quit from the tray.
 
