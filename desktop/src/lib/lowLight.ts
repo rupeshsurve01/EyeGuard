@@ -1,4 +1,5 @@
 import { createGammaFilter } from "./gammaFilter.ts";
+import { releaseCanvas } from "./watchCamera.ts";
 
 type Point = { x: number; y: number };
 type Region = { x: number; y: number; w: number; h: number };
@@ -51,15 +52,21 @@ export function createLightAdjuster() {
   let region = centre;
   let lastFace = -Infinity;
   let lastCheck = -Infinity;
+  let lastCorrection = -Infinity;
   let brightness: number | undefined;
   let settings = lightSettings(255);
-  function dispose() {
+  function releaseCorrection() {
     filter?.dispose();
-    filter = null;
+    // Keep a failed WebGL probe cached for the rest of this camera session.
+    if (filter) filter = undefined;
+    if (fallback) releaseCanvas(fallback.canvas);
     fallback = undefined;
   }
   return {
-    dispose,
+    dispose() {
+      releaseCorrection();
+      releaseCanvas(probe);
+    },
     track(face: Point[] | undefined, now: number) {
       if (face) {
         region = eyeRegion(face);
@@ -80,7 +87,12 @@ export function createLightAdjuster() {
         settings = lightSettings(brightness);
       }
       const { gain, gamma, tooDark } = settings;
-      if (gamma === 1) return { input: video, tooDark, correction: "none" } as const;
+      if (gamma === 1) {
+        // Avoid reallocating during short brightness changes.
+        if ((filter || fallback) && now - lastCorrection >= 10_000) releaseCorrection();
+        return { input: video, tooDark, correction: "none" } as const;
+      }
+      lastCorrection = now;
       try {
         if (filter === undefined) filter = createGammaFilter();
         const output = filter?.draw(video, w, h, gamma, maxGain, denoise);
@@ -88,7 +100,10 @@ export function createLightAdjuster() {
       } catch {
         // A graphics driver failure should not stop monitoring.
       }
-      if (filter !== null) dispose();
+      if (filter !== null) {
+        releaseCorrection();
+        filter = null;
+      }
       if (fallback === undefined) fallback = document.createElement("canvas").getContext("2d");
       if (!fallback || !("filter" in fallback)) return { input: video, tooDark, correction: "none" } as const;
       const adjusted = fallback.canvas;

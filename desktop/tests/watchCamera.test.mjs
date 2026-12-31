@@ -7,7 +7,20 @@ const source = readFileSync(new URL("../src/lib/watchCamera.ts", import.meta.url
 const js = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ES2020 },
 }).outputText;
-const { watchCamera, FaceSearch } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+const { watchCamera, FaceSearch, previewContext, releaseCanvas, VideoStall } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+
+test("stalls require sustained frame loss and ignore suspended hidden previews", () => {
+  const stall = new VideoStall();
+  assert.equal(stall.check(0, false), false);
+  assert.equal(stall.check(9_999, false), false);
+  stall.reset();
+  assert.equal(stall.check(10_000, false), false);
+  assert.equal(stall.check(20_000, false), true);
+  assert.equal(stall.check(30_000, true), false);
+  assert.equal(stall.check(60_000, true), false);
+  assert.equal(stall.check(61_000, true, { muted: true }), false);
+  assert.equal(stall.check(71_000, true, { muted: true }), true);
+});
 
 globalThis.window = globalThis;
 globalThis.document = {
@@ -15,6 +28,29 @@ globalThis.document = {
   createElement: () => ({ getContext: () => ({ drawImage() {} }) }),
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("eye overlay releases its buffer in the tray, on other pages and at stop", t => {
+  const ctx = { clearRect() {} };
+  let visible = true;
+  const canvas = { width: 0, height: 0, getClientRects: () => visible ? [{}] : [], getContext: () => ctx };
+  t.after(() => { document.hidden = true; });
+  document.hidden = false;
+  assert.equal(previewContext(canvas, 1280, 720), ctx);
+  assert.deepEqual([canvas.width, canvas.height], [1280, 720]);
+  document.hidden = true;
+  assert.equal(previewContext(canvas, 1280, 720), null);
+  assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+  document.hidden = false;
+  assert.equal(previewContext(canvas, 640, 480), ctx);
+  assert.deepEqual([canvas.width, canvas.height], [640, 480]);
+  visible = false;
+  assert.equal(previewContext(canvas, 640, 480), null);
+  assert.equal(canvas.width, 0);
+  visible = true;
+  assert.equal(previewContext(canvas, 640, 480), ctx);
+  releaseCanvas(canvas);
+  assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+});
 
 test("only sustained face absence reduces processing and returning resumes the full stream", () => {
   const search = new FaceSearch();
@@ -70,7 +106,12 @@ test("hidden camera receives frames without repaint, releases each frame and can
   const video = { srcObject: { getVideoTracks: () => [track] } };
   const samples = [];
   let checks = 0;
-  const stop = watchCamera(video, (image, seconds) => samples.push([image.width, image.height, seconds]),
+  let buffer;
+  const stop = watchCamera(video, (image, seconds) => {
+    buffer ??= image;
+    assert.equal(image, buffer);
+    samples.push([image.width, image.height, seconds]);
+  },
     () => ++checks !== 2);
   for (const timestamp of [1000000, 1025000, 1050000]) {
     feed.enqueue({ timestamp, displayWidth: 640, displayHeight: 480, close() { closed++; } });
@@ -81,6 +122,7 @@ test("hidden camera receives frames without repaint, releases each frame and can
   stop();
   await tick();
   assert.equal(cancelled, true);
+  assert.deepEqual([buffer.width, buffer.height], [0, 0]);
 });
 
 test("older runtimes use preview callbacks and ignore late callbacks after stop", () => {

@@ -67,8 +67,11 @@ such as tray controls and desktop notifications.
 - To enable hands-free monitoring, start the preferred camera once, then turn on **Launch at sign-in** and **Start camera at sign-in** in Settings. Only the approved device is requested. To change it, disable automatic camera startup, start the new camera and enable automatic camera startup again. Disabling camera features or launch at sign-in clears automatic camera consent.
 - Sign-in launches stay in the tray. The tray menu opens the dashboard, stops the current session or quits. An ordinary first launch opens the dashboard with the camera off. Existing foreground registrations stay unchanged until the user switches startup off and back on.
 - Windows runs one instance per sign-in session. Opening BlinkSentry again restores the existing window, including from the tray, without restarting the camera or reminders. A second `--background` launch exits quietly. Choose **Quit** in the tray to end the process before launching a different build.
+- The floating reminder window starts on the first desktop notification. BlinkSentry waits for its listener before sending that reminder and reuses the window until the app quits.
 - Locking Windows releases the stream. Unlocking requests the previous device once if it was live. A new session starts with fresh calibration and counters. Saved daily totals remain. A pending camera request, a stopped session or a detector failure cannot trigger automatic restart.
-- If the device disconnects or the detector fails, correct the problem and press **Start camera**. BlinkSentry does not switch to another camera automatically when the selected device is unavailable.
+- For a call, right-click the tray icon and choose **Pause monitoring** for 15 minutes, 30 minutes or 1 hour. This releases the camera. The dashboard shows the scheduled return time. Choose **Resume monitoring** to return early or **Stop camera** to cancel. A pause expires only in this running instance. If Windows is locked when it expires, the app waits for unlock.
+- Resuming starts a fresh tracking session on the same device. If the device is busy, BlinkSentry makes one attempt and leaves the camera off. After a disconnect, a muted camera track or sustained loss of preview frames, fix the problem and choose **Retry camera**. Use **Start camera** after a detector failure or failed restart. BlinkSentry does not scan running meeting apps or automatically switch cameras.
+- Pausing stops camera-based reminders and tracking. Independent break and water timers continue.
 
 ### Adaptive blink reminders
 
@@ -286,6 +289,40 @@ distance reminders, viewing-distance logic, and camera frame handling.
 With `npm run dev` running, open `/tests/lowLight.html` on the dev server
 to check exposure, orientation, resizing and MediaPipe with synthetic frames.
 The page reports which filter ran and does not access your webcam.
+
+### Measure background performance on Windows
+
+Open one installed BlinkSentry release. From the repository root in PowerShell, run
+
+```powershell
+.\desktop\scripts\measure-eyeguard.ps1 -Compare -Seconds 60 | Format-Table -AutoSize
+```
+
+Follow the prompts for four runs with the dashboard closed to the tray. Start
+with the camera off, track your face, step out of view with monitoring still
+on, then select **Stop camera** from the tray without quitting. Each run
+allows five seconds to settle. Stay unlocked and keep
+lighting, screen brightness, power mode and other apps consistent. Check that
+tracking still works afterwards. The script reads process counters and power
+status only. You control the camera and should stop it when finished.
+
+- **CPU %** includes BlinkSentry and its WebView2 workers as a share of total
+  CPU capacity. **Delta** is the difference from camera off in percentage points.
+- **Host** and **WebView** are mean private committed memory in MiB for
+  BlinkSentry's native process and its WebView2 workers respectively. WebView
+  includes the interface, MediaPipe and other browser work. This cannot isolate
+  the model's memory. **Avg**, **Peak** and **End** describe the combined total.
+- Compare **Stopped** with **Camera off**. A difference can include cached
+  memory or a reminder window created during the run. Repeat the cycle in
+  the same process to check for continuing growth. Test the first floating
+  reminder separately after a fresh launch with desktop alerts enabled.
+- **Battery** shows the whole laptop's charge at the start and end, or N/A
+  when plugged in or unavailable. Short runs often show no change. For battery
+  comparisons repeat with `-Seconds 1800` unplugged under similar conditions.
+
+Omit `-Compare` for one measurement in the current state. No report is saved.
+Run `.\desktop\tests\desktopProfile.test.ps1` to check the process accounting
+with simulated workers.
 
 ## Contributing
 

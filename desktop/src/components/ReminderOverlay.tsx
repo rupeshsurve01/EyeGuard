@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
+import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Nudge } from "../lib/notify";
 import "./ReminderOverlay.css";
@@ -12,8 +13,14 @@ export function ReminderOverlay({ desktop }: { desktop: boolean }) {
   useEffect(() => {
     const add = (item: Nudge) => setQueue(items => [...items, item]);
     if (desktop) {
-      const listener = getCurrentWebviewWindow().listen<Nudge>("gentle-reminder", e => add(e.payload));
-      return () => { void listener.then(stop => stop()); };
+      let active = true;
+      const listener = getCurrentWebviewWindow().listen<Nudge>("gentle-reminder", e => {
+        if (active) add(e.payload);
+      });
+      void listener.then(() => {
+        if (active) return emitTo("main", "reminder-ready");
+      }).catch(console.error);
+      return () => { active = false; void listener.then(stop => stop(), () => {}); };
     }
     const receive = (e: Event) => add((e as CustomEvent<Nudge>).detail);
     window.addEventListener("gentle-reminder", receive);

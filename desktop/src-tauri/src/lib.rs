@@ -47,6 +47,7 @@ pub fn run() {
             session::session_locked,
             startup::start_with_system,
             startup::background_launch,
+            tray::prepare_reminder,
             tray::camera_status,
             activity::get_idle_time
         ])

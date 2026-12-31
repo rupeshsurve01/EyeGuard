@@ -2,7 +2,7 @@ import { DEFAULT_HORIZONTAL_FOV, DistanceChecks, DistanceSmoother, estimateDista
 import { DistanceSession, historyStore } from "../lib/blinkHistory";
 import { DistanceTimer, distanceMessage, lastKey, type DistanceOptions } from "../lib/distanceReminder";
 import { notify } from "../lib/notify";
-import { FaceSearch, watchCamera } from "../lib/watchCamera";
+import { FaceSearch, previewContext, releaseCanvas, VideoStall, watchCamera } from "../lib/watchCamera";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BlinkCounter, EYE_POINTS } from "../lib/blinkCounter";
 import { loadBlinkModel, readEyes } from "../lib/blinkVision";
@@ -19,6 +19,7 @@ export function useBlinkMonitor(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   request: number | null,
   onFailure: (request: number, message: string) => void,
+  onInterrupted: (request: number, message: string) => void,
   threshold: number,
   userActive: boolean,
   distanceFov = DEFAULT_HORIZONTAL_FOV,
@@ -109,10 +110,19 @@ export function useBlinkMonitor(
     let faceStatus = "Waiting for video…";
     const canvas = canvasRef.current;
     const source = videoRef.current;
+    const stream = source?.srcObject as MediaStream | null;
+    const stillAttached = () => !cancelled && !!stream && source?.srcObject === stream;
     const processed: { time: number; cost: number }[] = [];
     const intervals: { time: number; gap: number }[] = [];
+    const stall = new VideoStall();
     const watchdog = window.setInterval(() => {
-      if (!detector || performance.now() - lastInference < 750) return;
+      const now = performance.now();
+      if (!detector || !stillAttached() || now - lastInference < 750) return;
+      const track = stream?.getVideoTracks()[0];
+      if (stall.check(now, document.hidden || !source?.getClientRects().length, track)) {
+        onInterrupted(session, "No video from the camera. Check the connection or close other apps using it, then retry.");
+        return;
+      }
       reportFace(null);
       if (calibration.current.active) {
         calibration.current.cancel("Camera frames stopped. Retry calibration when tracking resumes.");
@@ -123,14 +133,10 @@ export function useBlinkMonitor(
       lastUnreliable = performance.now();
       windowStats.update(lastUnreliable, false, false);
       processed.length = samples.length = intervals.length = 0;
-      clearOverlay();
+      releaseCanvas(canvas);
       setMetrics(current => ({ ...current, distanceChecks: distanceIssues, distance, windowStats: windowStats.snapshot(), perMinute: null, fps: 0, peak: null, status: "Waiting for camera frames" }));
     }, 500);
     setMetrics({ ...INITIAL, status: "Loading blink detection…" });
-
-    function clearOverlay() {
-      canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-    }
 
     async function initialize() {
       try {
@@ -152,7 +158,7 @@ export function useBlinkMonitor(
     }
 
     function processFrame(now: number, video: HTMLVideoElement | HTMLCanvasElement, seconds: number) {
-      if (cancelled || !detector) return;
+      if (!stillAttached() || !detector) return;
       const width = "videoWidth" in video ? video.videoWidth : video.width;
       const height = "videoHeight" in video ? video.videoHeight : video.height;
       try {
@@ -161,10 +167,11 @@ export function useBlinkMonitor(
           lastUnreliable = now;
           samples.length = 0;
           counter.resetSequence();
-          clearOverlay();
+          releaseCanvas(canvas);
           windowStats.update(now, false, false);
           faceStatus = "Monitoring paused";
         } else if (seconds !== lastFrameTime) {
+          stall.reset();
           lastInference = now;
           if (lastFrameTime >= 0) {
             const gap = (seconds - lastFrameTime) * 1000;
@@ -204,7 +211,7 @@ export function useBlinkMonitor(
           if (learning || !activeRef.current) timer.reset();
           else if (timer.update(distance.estimateCm, prefs.options, now, wallTime, lastAlert.current) && !sending) {
             sending = true;
-            void notify(distanceMessage, () => !cancelled && activeRef.current && !calibration.current.active &&
+            void notify(distanceMessage, () => stillAttached() && activeRef.current && !calibration.current.active &&
               preferences.current.options === prefs.options && performance.now() - lastInference < 750 &&
               (distance.estimateCm ?? Infinity) < prefs.options.near, prefs.desktop, () => {
                 lastAlert.current = Date.now();
@@ -244,16 +251,13 @@ export function useBlinkMonitor(
               : light.correction === "gamma" ? "Low light · Enhancing shadows for tracking. Some blinks may be missed."
               : light.correction === "brightness" ? "Low light · Brightening frames for tracking. Some blinks may be missed."
                 : "Face detected";
-          const ctx = !document.hidden && canvas?.getClientRects().length ? canvas.getContext("2d") : null;
-          if (canvas && ctx) {
-            if (canvas.width !== width) canvas.width = width;
-            if (canvas.height !== height) canvas.height = height;
-            clearOverlay();
+          const ctx = previewContext(canvas, width, height);
+          if (ctx) {
             ctx.fillStyle = "#34d399";
             if (face) EYE_POINTS.forEach((index) => {
               const point = face[index];
               ctx.beginPath();
-              ctx.arc(point.x * canvas.width, point.y * canvas.height, 2.5, 0, Math.PI * 2);
+              ctx.arc(point.x * width, point.y * height, 2.5, 0, Math.PI * 2);
               ctx.fill();
             });
           }
@@ -262,7 +266,7 @@ export function useBlinkMonitor(
           lastUnreliable = now;
           samples.length = 0;
           counter.resetSequence();
-          clearOverlay();
+          releaseCanvas(canvas);
           windowStats.update(now, false, false);
           faceStatus = "Waiting for new video frames…";
         }
@@ -307,9 +311,9 @@ export function useBlinkMonitor(
       stopFrames?.();
       lighting.dispose();
       try { detector?.close(); } catch (error) { console.warn("Detector cleanup failed", error); }
-      clearOverlay();
+      releaseCanvas(canvas);
     };
-  }, [request, onFailure, videoRef, canvasRef, reportFace]);
+  }, [request, onFailure, onInterrupted, videoRef, canvasRef, reportFace]);
 
   return { ...metrics, distanceStatus, setup, configure, readTotal: () => counterRef.current?.total ?? 0 };
 }

@@ -64,7 +64,16 @@ test("meter pauses on sudden darkness, recovers, and reuses the fallback without
   assert.equal(attempts, 1);
   level = 200;
   assert.equal(lighting.prepare(video, 1050, true).input, video);
+  assert.equal(fallback.canvas.width, 1280, "short changes should reuse the buffer");
+  lighting.prepare(video, 11_000);
+  assert.deepEqual([fallback.canvas.width, fallback.canvas.height], [0, 0]);
+  level = 20;
+  lighting.prepare(video, 11_400);
+  assert.equal(lighting.prepare(video, 11_800).correction, "brightness");
+  assert.equal(fallback.canvas.width, 1280);
+  assert.equal(attempts, 1, "an unsupported GPU should not be retried");
   lighting.dispose();
+  assert.deepEqual([fallback.canvas.width, fallback.canvas.height], [0, 0]);
 });
 test("a bright outlier does not hide a dim region", () => {
   const pixels = Uint8ClampedArray.from([32,32,32,255,32,32,32,255,255,255,255,255]);

@@ -1,7 +1,8 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { currentMonitor, primaryMonitor } from "@tauri-apps/api/window";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { createReminderGate } from "./reminderWindow";
 import type { BlinkKind } from "./blinkReminder";
 
 export type Nudge = {
@@ -11,12 +12,18 @@ export type Nudge = {
   position?: { x: number; y: number };
 };
 
+const prepareReminder = createReminderGate(
+  ready => getCurrentWebviewWindow().listen("reminder-ready", ready),
+  () => invoke<boolean>("prepare_reminder"),
+);
+
 export async function notify(message: Nudge, enabled: () => boolean, desktop = true, onSent?: () => void) {
   if (!enabled()) return "";
   if (desktop && isTauri()) {
     try {
       const monitor = await currentMonitor() ?? await primaryMonitor();
-      if (monitor && await WebviewWindow.getByLabel("nudge")) {
+      if (monitor && enabled()) {
+        await prepareReminder();
         const { position, size } = monitor.workArea;
         const scale = monitor.scaleFactor;
         if (!enabled()) return "";
