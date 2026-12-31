@@ -1,4 +1,6 @@
 mod activity;
+#[cfg(windows)]
+mod instance;
 mod session;
 mod startup;
 mod tray;
@@ -6,8 +8,16 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Decide before Tauri creates any webviews, timers or tray icons.
+    #[cfg(windows)]
+    let Some(instance) = instance::acquire(startup::is_background_request())
+        .expect("Cannot check for a running BlinkSentry instance")
+    else {
+        return;
+    };
+
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(windows)]
             if let Err(error) = session::install(app) {
                 eprintln!("Windows session notifications unavailable: {error}");
@@ -15,6 +25,8 @@ pub fn run() {
             if let Err(error) = tray::install(app) {
                 eprintln!("Tray unavailable, closing will quit BlinkSentry: {error}");
             }
+            #[cfg(windows)]
+            instance.listen(app.handle().clone())?;
             Ok(())
         })
         .on_window_event(|window, event| {
