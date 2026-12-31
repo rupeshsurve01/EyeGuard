@@ -4,11 +4,13 @@ Last updated 30 December 2026. This policy covers the Windows desktop app.
 
 ## Camera and eye monitoring
 
-You decide whether to enable camera features. BlinkSentry requests video only when you start monitoring or resume a session after unlocking Windows. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. BlinkSentry does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
+You decide whether to enable camera features. BlinkSentry requests video when you start monitoring, when a session resumes after unlocking Windows, or at sign-in if you enable automatic monitoring. It does not request audio. A model running on your computer uses facial landmarks and eyelid movements to count blinks and estimate camera distance. BlinkSentry does not identify you, save pictures or video, or send camera frames or facial measurements to us or other services.
 
 ## When monitoring runs
 
-Switching pages or closing the window to the system tray can leave monitoring active. Locking Windows releases the camera. Unlocking starts a fresh session if monitoring was running. To stop, use Stop camera in BlinkSentry or the tray menu. You can also turn off camera features in Settings or quit from the tray. Launching at sign-in leaves the camera off.
+Switching pages or closing the window to the system tray can leave monitoring active. Locking Windows releases the camera. Unlocking starts a fresh session if monitoring was running. To stop, use Stop camera in BlinkSentry or the tray menu. You can also turn off camera features in Settings or quit from the tray.
+
+Launch at sign-in can run BlinkSentry in the system tray. The camera stays off unless you separately enable Start camera at sign-in. This saves the approved camera’s device identifier on this PC so monitoring can start automatically with that camera after you sign in. If Windows is locked, monitoring waits for unlock. Stop camera ends the current session. Turn off Start camera at sign-in to prevent future automatic starts.
 
 ## Reminders and preferences
 

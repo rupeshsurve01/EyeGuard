@@ -1,10 +1,48 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Startup {
+    Off,
+    Window, // Registrations created before background launch was added.
+    Tray,
+}
+
+const BACKGROUND: &str = "--background";
+
+fn mode(value: &str, exe: &str) -> Option<Startup> {
+    if value == exe {
+        Some(Startup::Window)
+    } else if value == format!("{exe} {BACKGROUND}") {
+        Some(Startup::Tray)
+    } else {
+        None
+    }
+}
+
+// A manual launch, a webview reload or a missing tray must never start monitoring.
+#[tauri::command]
+pub fn background_launch(window: tauri::WebviewWindow) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::Manager;
+    static CONSUMED: AtomicBool = AtomicBool::new(false);
+    window.label() == "main"
+        && !CONSUMED.swap(true, Ordering::Relaxed)
+        && std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == BACKGROUND)
+        && window
+            .app_handle()
+            .tray_by_id(crate::tray::TRAY_ID)
+            .is_some()
+        && matches!(start_with_system(window, None), Ok(Startup::Tray))
+}
+
 // Read the real per-user registration whenever Settings opens. Windows can
 // still override it via Startup Apps. Never accept a path from the webview.
 #[tauri::command]
 pub fn start_with_system(
     window: tauri::WebviewWindow,
     enabled: Option<bool>,
-) -> Result<bool, String> {
+) -> Result<Startup, String> {
     if window.label() != "main" {
         return Err("Only the main window can change startup.".into());
     }
@@ -31,7 +69,7 @@ pub fn start_with_system(
             "\"{}\"",
             exe.to_str().ok_or("Unsupported application path")?
         );
-        if command.encode_utf16().count() > 260 {
+        if enabled == Some(true) && command.encode_utf16().count() + 1 + BACKGROUND.len() > 260 {
             return Err("The installation path is too long for Windows startup.".into());
         }
         registration(enabled, &command).map_err(|e| format!("Windows startup settings: {e}"))
@@ -44,7 +82,7 @@ pub fn start_with_system(
 }
 
 #[cfg(windows)]
-fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
+fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<Startup> {
     use std::io::ErrorKind;
     use winreg::{RegKey, enums::*};
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -60,7 +98,7 @@ fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
                 KEY_READ
             };
             match user.open_subkey_with_flags(RUN, flags) {
-                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Startup::Off),
                 result => result?,
             }
         }
@@ -68,30 +106,47 @@ fn registration(enabled: Option<bool>, command: &str) -> std::io::Result<bool> {
     // The installer keeps the old value name on upgrades so Windows can
     // retain a user's Startup Apps override. Only manage our own executable.
     let legacy = match key.get_value::<String, _>(LEGACY) {
-        Ok(value) => value == command,
-        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Ok(value) => mode(&value, command),
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
-    let read = || match key.get_value::<String, _>(NAME) {
-        Ok(value) if value == command => Ok(true),
-        Ok(_) => Err(std::io::Error::other(
-            "Another startup entry already uses this name.",
-        )),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e),
+    let current = match key.get_value::<String, _>(NAME) {
+        Ok(value) => Some(mode(&value, command).ok_or_else(|| {
+            std::io::Error::other("Another startup entry already uses this name.")
+        })?),
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
     };
-    let current = read()?;
     match enabled {
-        Some(true) if !current && !legacy => key.set_value(NAME, &command)?,
-        Some(false) => {
-            if current {
+        Some(true) => {
+            let name = if legacy.is_some() { LEGACY } else { NAME };
+            key.set_value(name, &format!("{command} {BACKGROUND}"))?;
+            if legacy.is_some() && current.is_some() {
                 key.delete_value(NAME)?;
             }
-            if legacy {
+            Ok(Startup::Tray)
+        }
+        Some(false) => {
+            if current.is_some() {
+                key.delete_value(NAME)?;
+            }
+            if legacy.is_some() {
                 key.delete_value(LEGACY)?;
             }
+            Ok(Startup::Off)
         }
-        _ => return Ok(current || legacy),
+        None => Ok(current.or(legacy).unwrap_or(Startup::Off)),
     }
-    read()
+}
+
+#[test]
+fn accepts_only_owned_startup_commands() {
+    let path = r#""C:\App Folder\blinksentry.exe""#;
+    assert_eq!(mode(path, path), Some(Startup::Window));
+    assert_eq!(
+        mode(&format!("{path} --background"), path),
+        Some(Startup::Tray)
+    );
+    assert_eq!(mode(&format!("{path} --other"), path), None);
+    assert_eq!(mode("another.exe --background", path), None);
 }

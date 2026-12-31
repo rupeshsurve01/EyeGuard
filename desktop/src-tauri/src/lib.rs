@@ -34,6 +34,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             session::session_locked,
             startup::start_with_system,
+            startup::background_launch,
             tray::camera_status,
             activity::get_idle_time
         ])

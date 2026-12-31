@@ -24,8 +24,7 @@ function cameraError(cause: unknown) {
 
 export const cameraOff: CameraState = { status: "off", request: 0, error: "" };
 
-// Only a live session can be resumed. A generation identifies the owner of
-// each async permission request, playback promise and detector callback.
+// Each generation owns its permission request, playback promise and detector callbacks.
 export class CameraSession {
   private io: CameraIO;
   private state = cameraOff;
@@ -56,6 +55,16 @@ export class CameraSession {
   }
 
   stop = () => { this.transition("off"); };
+
+  startAtSignIn(cameraId: string) {
+    if (!cameraId || this.state.status !== "off") return;
+    if (this.locked) {
+      this.cameraId = cameraId;
+      this.transition("paused");
+    } else {
+      void this.start(cameraId);
+    }
+  }
 
   fail = (request: number, message: string) => {
     if (request === this.state.request) this.transition("off", message);
@@ -88,7 +97,14 @@ export class CameraSession {
       const video = this.io.preview();
       if (!video) throw new Error("Camera preview is unavailable. Try again.");
       video.srcObject = stream;
-      await video.play();
+      const playback = video.play();
+      // A tray-only launch can defer the first painted frame until the user
+      // opens the window. watchCamera can read directly from the live track.
+      if (video.ownerDocument?.hidden && "MediaStreamTrackProcessor" in globalThis) {
+        void playback.catch(cause => this.fail(request, cameraError(cause)));
+      } else {
+        await playback;
+      }
       if (request !== this.state.request) return;
       this.cameraId = track.getSettings().deviceId || cameraId;
       this.io.connected(this.cameraId);

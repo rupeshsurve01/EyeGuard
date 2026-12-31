@@ -7,6 +7,8 @@ import policy from "../../PRIVACY.md?raw";
 type PrivacyState = {
   choices: PrivacyChoices;
   update: (choices: PrivacyChoices) => void;
+  testedCamera: string;
+  setTestedCamera: (id: string) => void;
 };
 
 const Privacy = createContext<PrivacyState | null>(null);
@@ -39,7 +41,8 @@ function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
         <h1 id="privacy-title">Your camera, your choice</h1>
         <p>BlinkSentry counts blinks and estimates viewing distance on this PC.
           Your video is never saved or uploaded.</p>
-        <p>You choose when to start. The camera can keep running in the tray, pauses when
+        <p>You choose when to start. Automatic monitoring at sign-in is optional in Settings.
+          The camera can keep running in the tray, pauses when
           Windows locks and resumes on unlock. Stop it anytime from the tray.</p>
         <label className="save-choice">
           <input type="checkbox" checked={save} onChange={event => setSave(event.target.checked)} />
@@ -60,12 +63,15 @@ function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
 
 export function PrivacyGate({ children }: { children: ReactNode }) {
   const [choices, setChoices] = useState(loadChoices);
+  const [testedCamera, setTestedCamera] = useState("");
   const [temporary, setTemporary] = useState(false);
   const [cleanupFailed, setCleanupFailed] = useState(false);
 
   function update(next: PrivacyChoices) {
-    setTemporary(!saveChoices(next));
-    setChoices(next);
+    if (!next.camera) setTestedCamera("");
+    const saved = saveChoices(next);
+    setTemporary(!saved);
+    setChoices(saved && next.camera ? next : { ...next, startupCamera: undefined });
   }
 
   useLayoutEffect(() => {
@@ -77,7 +83,9 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
     function sync(event: StorageEvent) {
       if (event.key === clearedKey || event.key === null) historyStore.invalidate();
       if (event.key === privacyKey || event.key === null) {
-        setChoices(loadChoices());
+        const next = loadChoices();
+        if (!next?.camera) setTestedCamera("");
+        setChoices(next);
         setTemporary(false);
       }
     }
@@ -93,7 +101,7 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
 
   if (!choices) return <FirstRun choose={update} />;
   return (
-    <Privacy.Provider value={{ choices, update }}>
+    <Privacy.Provider value={{ choices, update, testedCamera, setTestedCamera }}>
       {temporary && <p role="alert" className="privacy-warning">Privacy choices could not be saved. Check your settings next time you open BlinkSentry.</p>}
       {cleanupFailed && <p role="alert" className="privacy-warning">Some expired history could not be removed. Check local storage and retry.</p>}
       {children}

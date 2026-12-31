@@ -26,6 +26,67 @@ function fixture(open = () => fakeCamera()) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test("sign-in uses only an explicitly approved camera and never starts twice", async () => {
+  const f = fixture(fakeCamera);
+  f.camera.startAtSignIn("");
+  assert.deepEqual(f.calls, []);
+  f.camera.startAtSignIn("laptop");
+  f.camera.startAtSignIn("phone");
+  await settle();
+  assert.deepEqual(f.calls, ["laptop"]);
+  assert.equal(f.state.status, "live");
+});
+
+test("sign-in while locked waits for unlock and respects tray Stop", async () => {
+  for (const cancel of [true, false]) {
+    const f = fixture(fakeCamera);
+    f.camera.setLocked(true);
+    f.camera.startAtSignIn("usb");
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.state.status, "paused");
+    if (cancel) f.camera.stop();
+    f.camera.setLocked(false);
+    f.camera.setLocked(false);
+    await settle();
+    assert.deepEqual(f.calls, cancel ? [] : ["usb"]);
+    assert.equal(f.state.status, cancel ? "off" : "live");
+  }
+});
+
+test("failed automatic start never falls back to a different camera", async () => {
+  const f = fixture(() => { throw new DOMException("Gone", "OverconstrainedError"); });
+  f.camera.startAtSignIn("usb");
+  await settle();
+  assert.equal(f.state.status, "off");
+  assert.match(f.state.error, /unavailable/);
+  f.camera.setLocked(true);
+  f.camera.setLocked(false);
+  assert.deepEqual(f.calls, ["usb"]);
+});
+
+test("a hidden launch can process a live track before the first preview paint", async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "MediaStreamTrackProcessor");
+  Object.defineProperty(globalThis, "MediaStreamTrackProcessor", { configurable: true, value: class {} });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "MediaStreamTrackProcessor", previous);
+    else delete globalThis.MediaStreamTrackProcessor;
+  });
+  const f = fixture(fakeCamera);
+  const playback = Promise.withResolvers();
+  f.video.ownerDocument = { hidden: true };
+  f.video.play = () => playback.promise;
+  f.camera.startAtSignIn("usb");
+  await settle();
+  assert.equal(f.state.status, "live");
+  const stream = f.video.srcObject;
+  f.camera.stop();
+  playback.reject(new Error("Playback interrupted"));
+  await settle();
+  assert.equal(stream.track.readyState, "ended");
+  assert.equal(f.state.status, "off");
+  assert.equal(f.state.error, "");
+});
+
 test("lock releases the camera and unlock resumes the actual device only once", async () => {
   const f = fixture();
   await f.camera.start("");
