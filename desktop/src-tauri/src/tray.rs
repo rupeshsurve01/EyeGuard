@@ -6,7 +6,7 @@ use tauri::{
 
 pub const TRAY_ID: &str = "blinksentry";
 
-fn restore(app: &AppHandle) {
+pub(crate) fn restore(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();

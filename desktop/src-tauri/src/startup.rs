@@ -8,6 +8,12 @@ pub enum Startup {
 
 const BACKGROUND: &str = "--background";
 
+pub fn is_background_request() -> bool {
+    std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == BACKGROUND)
+}
+
 fn mode(value: &str, exe: &str) -> Option<Startup> {
     if value == exe {
         Some(Startup::Window)
@@ -26,9 +32,7 @@ pub fn background_launch(window: tauri::WebviewWindow) -> bool {
     static CONSUMED: AtomicBool = AtomicBool::new(false);
     window.label() == "main"
         && !CONSUMED.swap(true, Ordering::Relaxed)
-        && std::env::args_os()
-            .nth(1)
-            .is_some_and(|arg| arg == BACKGROUND)
+        && is_background_request()
         && window
             .app_handle()
             .tray_by_id(crate::tray::TRAY_ID)
