@@ -65,7 +65,7 @@ such as tray controls and desktop notifications.
 
 - **Launch at sign-in** is optional in the unpackaged Windows release, including the NSIS installation. It registers the current executable with `--background` for the signed-in user. Windows Startup Apps can override this choice. Development builds need a running Vite server, so registration is disabled there. A future Store package needs its own manifest startup task.
 - To enable hands-free monitoring, start the preferred camera once, then turn on **Launch at sign-in** and **Start camera at sign-in** in Settings. Only the approved device is requested. To change it, disable automatic camera startup, start the new camera and enable automatic camera startup again. Disabling camera features or launch at sign-in clears automatic camera consent.
-- Sign-in launches stay in the tray. The tray menu opens the dashboard, stops the current session or quits. An ordinary first launch opens the dashboard with the camera off. Existing foreground registrations stay unchanged until the user switches startup off and back on.
+- Sign-in launches stay in the tray. The tray menu opens the dashboard, stops the current session or quits. An ordinary first launch opens setup with the camera off. Existing foreground registrations stay unchanged until the user switches startup off and back on.
 - Windows runs one instance per sign-in session. Opening BlinkSentry again restores the existing window, including from the tray, without restarting the camera or reminders. A second `--background` launch exits quietly. Choose **Quit** in the tray to end the process before launching a different build.
 - The floating reminder window starts on the first desktop notification. BlinkSentry waits for its listener before sending that reminder and reuses the window until the app quits.
 - Locking Windows releases the stream. Unlocking requests the previous device once if it was live. A new session starts with fresh calibration and counters. Saved daily totals remain. A pending camera request, a stopped session or a detector failure cannot trigger automatic restart.
@@ -234,13 +234,26 @@ uninstall with both legacy and current registration names.
 
 ## Privacy
 
+On first launch, Welcome, Privacy and Preferences guide you through setup.
+Back keeps your choices in memory. Open dashboard applies them. Skip setup
+discards edits, leaves camera features and new history off, and keeps existing
+notification and Windows startup preferences. Both paths save the privacy
+choice so setup stays closed on later launches. Existing users with a saved
+choice go straight to the app. Setup never opens the webcam or enables automatic
+camera access.
+
+To preview setup without changing your installed app, run `npm run dev` and
+open `http://localhost:1420/` in a fresh private browser window. Refresh after
+finishing to check that the dashboard opens directly. Verify Windows startup
+separately in the unpackaged Windows release.
+
 The [Windows privacy policy](PRIVACY.md) is bundled with the app and available
 offline at first launch and in Settings. Camera monitoring and daily summaries
 are separate choices. The camera starts only on request or when Windows resumes
 a previously active session. Timed reminders also work without camera access.
 
-Saving daily blink and distance summaries is off by default, including for
-upgrades without a recorded choice. Choosing a 7, 30 or 90 day limit requires
+Setup preselects camera features and daily statistics. Either switch can be
+turned off independently before finishing. Choosing a 7, 30 or 90 day limit requires
 confirmation before older records are removed. Users can also keep summaries
 until deleted, pause new records, or delete existing summaries without changing
 preferences. Stopping new records preserves previous days. Deleting history

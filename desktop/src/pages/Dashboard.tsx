@@ -82,7 +82,7 @@ function Dashboard({ onNavigate, cameraPanel, activity, reminders, notifications
         notificationsEnabled={notificationsEnabled} /> : (
         <section className="camera-opt-out">
           <h2>Camera features are off</h2>
-          <p>Your timed reminders still work.</p>
+          <p>{notificationsEnabled ? "Timed reminders work without the camera." : "Desktop notifications are also off."}</p>
           <button className="secondary" onClick={() => onNavigate("Settings")}>Manage camera access</button>
         </section>
       )}

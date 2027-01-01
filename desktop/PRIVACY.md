@@ -20,7 +20,9 @@ Even with the camera off, the app uses the time since your last keyboard or mous
 
 ## Optional daily history
 
-If you opt in, BlinkSentry keeps daily blink counts, tracked time, time with a distance estimate and time spent close to the camera. You can review these totals in Statistics. Settings lets you keep them for 7, 30 or 90 calendar days including today, or until you delete them. BlinkSentry removes expired days at startup and while the app is running. Choosing to stop saving leaves previous days on this PC until you delete them or choose a new retention period.
+Camera features and Save daily statistics are both selected when you first see setup. You can turn either off before finishing. Skip setup leaves both off. Finishing setup does not start the camera.
+
+When saving is on, BlinkSentry keeps daily blink counts, tracked time, time with a distance estimate and time spent close to the camera. You can review these totals in Statistics. They stay on this PC until you delete them or set a limit of 7, 30 or 90 calendar days including today in Settings. BlinkSentry removes expired days at startup and while the app is running. Choosing to stop saving leaves previous days on this PC until you delete them or choose a new retention period.
 
 ## Storage and deletion
 

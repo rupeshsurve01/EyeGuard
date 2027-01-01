@@ -115,7 +115,7 @@
   gap: 6px;
 }
 .brand-eye {width:36px; height:36px;}
-.surface .brand,.privacy-welcome .brand {margin:0 0 15px;}
+.surface .brand {margin:0 0 15px;}
 [data-theme="dark"] .brand-eye {content:var(--eye-logo)}
 .rail nav {display:grid;gap:5px}
 .rail nav button {
@@ -277,9 +277,9 @@
   content:"";display:block;width:19px;height:19px;background:white;border-radius:50%;
   box-shadow:0 1px 4px #1c2c4940;transition:transform .24s var(--ease);
 }
-.switch[aria-checked=true],.reminder-toggle input:checked {background:#1675ef;}
-[data-theme="dark"] :is(.switch[aria-checked=false],.reminder-toggle input:not(:checked)) {background:#59667b}
-.switch[aria-checked=true]::before,.reminder-toggle input:checked::before {transform:translateX(17px)}
+.switch[aria-checked=true],.switch:checked,.reminder-toggle input:checked {background:#1675ef;}
+[data-theme="dark"] :is(.switch[aria-checked=false],input.switch:not(:checked),.reminder-toggle input:not(:checked)) {background:#59667b}
+.switch[aria-checked=true]::before,.switch:checked::before,.reminder-toggle input:checked::before {transform:translateX(17px)}
 @media (forced-colors:active) {
   .switch,.reminder-toggle input {outline:1px solid ButtonText}
   .switch::before,.reminder-toggle input::before {background:ButtonText}
@@ -450,5 +450,5 @@
   .dashboard-page .upcoming:last-child {padding-bottom:0}
 }
 @media (prefers-reduced-motion:reduce) {
-  :is(.studio,.privacy-welcome) *, .studio *::before {animation:none!important;transition:none!important;}
+  :is(.studio,.privacy-welcome) *, :is(.studio,.privacy-welcome) *::before {animation:none!important;transition:none!important;}
 }
