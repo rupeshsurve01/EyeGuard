@@ -1,45 +1,7 @@
-.privacy-welcome {
-  min-height: 100vh;
-  background: linear-gradient(#e1ecff28,#1837664d), url("/alpine-lake.jpg") center/cover fixed;
-  color: var(--ink);
-  font: 15px/1.48 "Segoe UI Variable", "Segoe UI", sans-serif;
-  display: grid;
-  place-items: center;
-  padding: clamp(12px, 4vh, 42px) 16px;
-}
-.privacy-welcome > section {
-  width: min(100%, 590px);
-  border-radius: 24px;
-  padding: clamp(20px, 4vw, 38px);
-  background: color-mix(in srgb, var(--panel) 93%, transparent);
-  backdrop-filter: blur(24px);
-  border: 1px solid var(--border);
-  box-shadow: 0 18px 80px #0a295a30;
-}
-.privacy-welcome h1 {
-  font-size: clamp(26px, 4vw, 34px);
-  line-height: 1.15;
-  font-weight: 670;
-  letter-spacing: -0.7px;
-  margin-bottom: 14px;
-}
-.privacy-welcome p, .privacy-controls p, .save-choice small {
+.privacy-controls p, .privacy-policy p {
   color: var(--subtle);
   margin-top: 8px;
 }
-.save-choice {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin: 16px 0;
-  border-radius: 13px;
-  padding: 14px 16px;
-  background: var(--tint);
-  font-weight: 600;
-  cursor: pointer;
-}
-.save-choice input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; align-self: flex-start; margin-top: 3px; }
-.save-choice small { display: block; margin-top: 3px; font-weight: 400; font-size: 13px; }
 .privacy-policy { margin-top: 16px; font-size: 14px; }
 .privacy-policy summary, .delete-link { color: var(--accent); font-weight: 600; cursor: pointer; }
 .privacy-policy article { overflow-wrap: anywhere; padding: 2px 0 12px; }

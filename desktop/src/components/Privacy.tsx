@@ -1,10 +1,13 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { historyStore, retentionOptions, type Retention } from "../lib/blinkHistory";
-import { clearedKey, loadChoices, privacyKey, saveChoices, saveSetting, type PrivacyChoices } from "../lib/privacy";
+import { clearedKey, loadChoices, privacyKey, readSetting, saveChoices, saveSetting, type PrivacyChoices } from "../lib/privacy";
+import Onboarding from "./Onboarding";
 import "./Privacy.css";
 import policy from "../../PRIVACY.md?raw";
 
 type PrivacyState = {
+  notificationsEnabled: boolean;
+  setNotificationsEnabled: (enabled: boolean) => void;
   choices: PrivacyChoices;
   update: (choices: PrivacyChoices) => void;
   testedCamera: string;
@@ -32,40 +35,20 @@ function Policy() {
   );
 }
 
-function FirstRun({ choose }: { choose: PrivacyState["update"] }) {
-  const [save, setSave] = useState(false);
-  return (
-    <main className="privacy-welcome">
-      <section aria-labelledby="privacy-title">
-        <div className="brand"><img className="brand-eye" src="/blinksentry.png" alt="" />BlinkSentry</div>
-        <h1 id="privacy-title">Your camera, your choice</h1>
-        <p>BlinkSentry counts blinks and estimates viewing distance on this PC.
-          Your video is never saved or uploaded.</p>
-        <p>You choose when to start. Automatic monitoring at sign-in is optional in Settings.
-          The camera can keep running in the tray, pauses when
-          Windows locks and resumes on unlock. Stop it anytime from the tray.</p>
-        <label className="save-choice">
-          <input type="checkbox" checked={save} onChange={event => setSave(event.target.checked)} />
-          <span>Save daily statistics on this PC
-            <small>Blinks, tracking time and distance summaries. Keep until deleted or set a time limit in Settings.</small>
-          </span>
-        </label>
-        <p>Prefer reminders only? Timers use keyboard and mouse idle time without the camera.</p>
-        <Policy />
-        <div className="privacy-actions">
-          <button onClick={() => choose({ camera: false, retention: save ? -1 : 0 })}>Continue without camera</button>
-          <button className="primary" onClick={() => choose({ camera: true, retention: save ? -1 : 0 })}>Enable camera features</button>
-        </div>
-      </section>
-    </main>
-  );
-}
-
 export function PrivacyGate({ children }: { children: ReactNode }) {
   const [choices, setChoices] = useState(loadChoices);
+  const [notificationsEnabled, setNotifications] = useState(
+    () => readSetting("eyeguard-notifications") !== "false",
+  );
+  const [notificationsTemporary, setNotificationsTemporary] = useState(false);
   const [testedCamera, setTestedCamera] = useState("");
   const [temporary, setTemporary] = useState(false);
   const [cleanupFailed, setCleanupFailed] = useState(false);
+
+  function setNotificationsEnabled(enabled: boolean) {
+    setNotifications(enabled);
+    setNotificationsTemporary(!saveSetting("eyeguard-notifications", String(enabled)));
+  }
 
   function update(next: PrivacyChoices) {
     if (!next.camera) setTestedCamera("");
@@ -99,9 +82,18 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  if (!choices) return <FirstRun choose={update} />;
+  if (!choices) return (
+    <Onboarding policy={<Policy />} notifications={notificationsEnabled}
+      onFinish={result => {
+        if (result.notifications !== undefined && result.notifications !== notificationsEnabled) {
+          setNotificationsEnabled(result.notifications);
+        }
+        update(result.choices);
+      }} />
+  );
   return (
-    <Privacy.Provider value={{ choices, update, testedCamera, setTestedCamera }}>
+    <Privacy.Provider value={{ choices, update, testedCamera, setTestedCamera, notificationsEnabled, setNotificationsEnabled }}>
+      {notificationsTemporary && <p role="alert" className="privacy-warning">Your notification preference applies until you quit. It could not be saved.</p>}
       {temporary && <p role="alert" className="privacy-warning">Privacy choices could not be saved. Check your settings next time you open BlinkSentry.</p>}
       {cleanupFailed && <p role="alert" className="privacy-warning">Some expired history could not be removed. Check local storage and retry.</p>}
       {children}

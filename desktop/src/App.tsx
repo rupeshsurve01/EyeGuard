@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readSetting, saveSetting } from "./lib/privacy";
+import { usePrivacy } from "./components/Privacy";
 import Icon from "./components/Icon";
 import Dashboard from "./pages/Dashboard";
 import Statistics from "./pages/Statistics";
@@ -17,19 +17,13 @@ function App() {
 
   const [reminders, setReminders] = useState<Reminder[]>(loadReminders);
 
-  const [notificationsEnabled, setNotificationsEnabled] = useState(
-    () => readSetting("eyeguard-notifications") !== "false",
-  );
+  const { notificationsEnabled, setNotificationsEnabled } = usePrivacy();
 
   useReminderNotifications(reminders, activity, notificationsEnabled);
 
   useEffect(() => {
     saveReminders(reminders);
   }, [reminders]);
-
-  useEffect(() => {
-    saveSetting("eyeguard-notifications", String(notificationsEnabled));
-  }, [notificationsEnabled]);
 
   useEffect(() => {
     if (activity.sessionSeconds === 0) {
@@ -84,9 +78,7 @@ function App() {
           {activePage === "Settings" && (
             <Settings
               notificationsEnabled={notificationsEnabled}
-              onToggleNotifications={() =>
-                setNotificationsEnabled((enabled) => !enabled)
-              }
+              onToggleNotifications={() => setNotificationsEnabled(!notificationsEnabled)}
             />
           )}
 

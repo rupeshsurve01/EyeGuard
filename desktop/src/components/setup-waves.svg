@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".72" y2=".85">
+      <stop stop-color="#6cafff" stop-opacity=".05"/>
+      <stop offset=".38" stop-color="#47bdff" stop-opacity=".56"/>
+      <stop offset=".61" stop-color="#1785ff" stop-opacity=".98"/>
+      <stop offset=".85" stop-color="#584dff" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#c6dfff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="blue" x1=".65" y1=".25" x2=".24" y2=".92">
+      <stop stop-color="#93fcff" stop-opacity=".1"/>
+      <stop offset=".33" stop-color="#64e6ff" stop-opacity=".84"/>
+      <stop offset=".43" stop-color="#3bb4ff"/>
+      <stop offset=".64" stop-color="#165aff"/>
+      <stop offset=".89" stop-color="#373bdf"/>
+      <stop offset="1" stop-color="#6984ff"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1=".8" x2=".45" y2=".26">
+      <stop stop-color="#9addff" stop-opacity=".84"/>
+      <stop offset=".31" stop-color="#cbffff" stop-opacity=".23"/>
+      <stop offset=".52" stop-color="#c4fbff" stop-opacity=".02"/>
+      <stop offset=".85" stop-color="#c6f3ff" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".78"/>
+    </linearGradient>
+    <linearGradient id="mint" x1=".81" y1=".96" x2=".52" y2=".08">
+      <stop stop-color="#0079fa"/>
+      <stop offset=".26" stop-color="#00c2eb"/>
+      <stop offset=".44" stop-color="#27e7da"/>
+      <stop offset=".6" stop-color="#a3fff0" stop-opacity=".83"/>
+      <stop offset="1" stop-color="#6bf4fc" stop-opacity=".06"/>
+    </linearGradient>
+    <linearGradient id="ocean" x1=".19" y1=".13" x2=".64" y2="1">
+      <stop stop-color="#ccffff" stop-opacity="0"/>
+      <stop offset=".42" stop-color="#9afaff" stop-opacity=".84"/>
+      <stop offset=".66" stop-color="#469bff" stop-opacity=".64"/>
+      <stop offset=".86" stop-color="#2d58fe"/>
+      <stop offset="1" stop-color="#102ecf"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#fff" stop-opacity=".95"/>
+      <stop offset=".75" stop-color="#b7fcff" stop-opacity=".1"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="32"/>
+    </filter>
+  </defs>
+  <!-- Long, overlapping curves leave the centre clear for the setup controls. -->
+  <path fill="url(#sky)" filter="url(#soft)" d="M-80 75C326 234 141 740 857 1024H-80Z"/>
+  <path fill="url(#sky)" d="M-10 158C254 262 267 775 880 956H-10Z"/>
+  <path fill="url(#blue)" d="M-10 288C278 379 196 809 842 957H-10Z"/>
+  <path fill="url(#glass)" stroke="url(#rim)" stroke-width="2" d="M-10 288C278 379 196 809 842 957C214 918 310 586 -10 535Z"/>
+  <path fill="url(#ocean)" d="M-20 464C216 486 328 810 789 956H-20Z"/>
+  <path fill="url(#glass)" d="M-10 688C258 575 461 886 798 933H-10Z"/>
+  <g transform="translate(1440) scale(-1 1)">
+    <path fill="url(#mint)" filter="url(#soft)" d="M-90 -39C299 104 125 758 923 985H-90Z"/>
+    <path fill="url(#mint)" d="M-10 63C293 209 117 778 831 946H-10Z"/>
+    <path fill="url(#glass)" stroke="url(#rim)" stroke-width="2" d="M-10 63C293 209 117 778 831 946C98 834 279 353 -10 278Z"/>
+    <path fill="url(#ocean)" d="M-10 302C250 373 169 825 891 952H-10Z"/>
+    <path fill="url(#glass)" stroke="url(#rim)" stroke-width="2" d="M-10 461C266 478 242 849 891 952C304 969 315 555 -10 625Z"/>
+    <path fill="url(#sky)" d="M-10 718C278 514 460 883 975 942H-10Z"/>
+  </g>
+</svg>
